@@ -74,10 +74,7 @@ var e = "opt-in", t = "opt-out", n = "show--consent", r = "show--preferences", i
 	if (typeof e != "object" || !e) return e;
 	if (e instanceof Date) return new Date(e.getTime());
 	let t = Array.isArray(e) ? [] : {};
-	for (let n in e) {
-		let r = e[n];
-		t[n] = y(r);
-	}
+	for (let n in e) t[n] = y(e[n]);
 	return t;
 }, b = (e, t) => {
 	let n = e || [], r = t || [];
@@ -522,8 +519,8 @@ var Ge = () => {
 		let e = m.o, { Z: t, B: n, Y: r, X: i, O: a } = e, o = a;
 		e.te = y(r);
 		for (let e of o) {
-			let a = i[e], o = _(a);
-			o.length !== 0 && (r[e] = v(g(n, e) ? o : t[e] || []));
+			let a = _(i[e]);
+			a.length !== 0 && (r[e] = v(g(n, e) ? a : t[e] || []));
 		}
 	})(), ((e) => {
 		let n = m.o;
@@ -1434,7 +1431,7 @@ var lr = (e) => e !== void 0, ur = (e) => typeof e == "function", dr = (e, t) =>
 function fr(e) {
 	return e.type === "mouseup" || e.type === "click" || e.type === "contextmenu";
 }
-var U = Math.PI, W = 2 * U, pr = W + U, mr = Infinity, hr = U / 180, G = U / 2, gr = U / 4, _r = U * 2 / 3, vr = Math.log10, yr = Math.sign;
+var U = Math.PI, W = 2 * U, pr = W + U, mr = 1e400, hr = U / 180, G = U / 2, gr = U / 4, _r = U * 2 / 3, vr = Math.log10, yr = Math.sign;
 function br(e, t, n) {
 	return Math.abs(e - t) < n;
 }
@@ -2227,7 +2224,7 @@ var xa = {
 		let i, a = e;
 		if (n.length > 1) {
 			let t = Math.max(Math.abs(n[0].value), Math.abs(n[n.length - 1].value));
-			(t < 1e-4 || t > 0x38d7ea4c68000) && (i = "scientific"), a = Sa(e, n);
+			(t < 1e-4 || t > 1e15) && (i = "scientific"), a = Sa(e, n);
 		}
 		let o = vr(Math.abs(a)), s = isNaN(o) ? 1 : Math.max(Math.min(-1 * Math.floor(o), 20), 0);
 		return ha(e, r, ba({
@@ -2945,8 +2942,8 @@ function xo(e, t, n) {
 function So(e) {
 	let { min: t, max: n, minDefined: r, maxDefined: i } = e.getUserBounds();
 	return {
-		min: r ? t : -Infinity,
-		max: i ? n : Infinity
+		min: r ? t : -1e400,
+		max: i ? n : 1e400
 	};
 }
 function Co(e, t, n) {
@@ -3128,8 +3125,8 @@ var Ao = (e) => e === "reset" || e === "none", jo = (e, t) => t ? e : Object.ass
 	}
 	getMinMax(e, t) {
 		let n = this._cachedMeta, r = n._parsed, i = n._sorted && e === n.iScale, a = r.length, o = this._getOtherScale(e), s = Mo(t, n, this.chart), c = {
-			min: Infinity,
-			max: -Infinity
+			min: 1e400,
+			max: -1e400
 		}, { min: l, max: u } = So(o), d, f;
 		function p() {
 			f = r[d];
@@ -3572,7 +3569,7 @@ var Yo = class extends No {
 		};
 	}
 	_calculateBarIndexPixels(e, t) {
-		let n = t.scale, r = this.options, i = r.skipNull, a = B(r.maxBarThickness, Infinity), o, s, c = this._getAxisCount();
+		let n = t.scale, r = this.options, i = r.skipNull, a = B(r.maxBarThickness, 1e400), o, s, c = this._getAxisCount();
 		if (t.grouped) {
 			let n = i ? this._getStackCount(e) : t.stackCount, l = r.barThickness === "flex" ? Lo(e, t, r, n * c) : Io(e, t, r, n * c), u = this.chart.options.indexAxis === "x" ? this.getDataset().xAxisID : this.getDataset().yAxisID, d = this._getAxis().indexOf(B(u, this.getFirstScaleIdForIndexAxis())), f = this._getStackIndex(this.index, this._cachedMeta.stack, i ? e : void 0) + d;
 			o = l.start + l.chunk * f + l.chunk / 2, s = Math.min(a, l.chunk * l.ratio);
@@ -3613,7 +3610,7 @@ var Yo = class extends No {
 		}, e), this.updateElements(r, o, s, e);
 	}
 	updateElements(e, t, n, r) {
-		let i = r === "reset", { iScale: a, vScale: o, _stacked: s, _dataset: c } = this._cachedMeta, { sharedOptions: l, includeOptions: u } = this._getSharedOptions(t, r), d = a.axis, f = o.axis, { spanGaps: p, segment: m } = this.options, h = wr(p) ? p : Infinity, g = this.chart._animationsDisabled || i || r === "none", _ = t + n, v = e.length, y = t > 0 && this.getParsed(t - 1);
+		let i = r === "reset", { iScale: a, vScale: o, _stacked: s, _dataset: c } = this._cachedMeta, { sharedOptions: l, includeOptions: u } = this._getSharedOptions(t, r), d = a.axis, f = o.axis, { spanGaps: p, segment: m } = this.options, h = wr(p) ? p : 1e400, g = this.chart._animationsDisabled || i || r === "none", _ = t + n, v = e.length, y = t > 0 && this.getParsed(t - 1);
 		for (let n = 0; n < v; ++n) {
 			let p = e[n], v = g ? p : {};
 			if (n < t || n >= _) {
@@ -3742,7 +3739,7 @@ function rs(e, t, n, r) {
 	return es(e, n, t, a), i;
 }
 function is(e, t, n, r, i, a) {
-	let o = [], s = ts(n), c = Infinity;
+	let o = [], s = ts(n), c = 1e400;
 	function l(n, l, u) {
 		let d = n.inRange(t.x, t.y, i);
 		if (r && !d) return;
@@ -4358,7 +4355,7 @@ var mc = class e extends Js {
 	}
 	getUserBounds() {
 		let { _userMin: e, _userMax: t, _suggestedMin: n, _suggestedMax: r } = this;
-		return e = z(e, Infinity), t = z(t, -Infinity), n = z(n, Infinity), r = z(r, -Infinity), {
+		return e = z(e, 1e400), t = z(t, -1e400), n = z(n, 1e400), r = z(r, -1e400), {
 			min: z(e, n),
 			max: z(t, r),
 			minDefined: R(e),
@@ -4812,8 +4809,8 @@ var mc = class e extends Js {
 		n && Wr(t, n);
 		let r = this.getLabelItems(e);
 		for (let e of r) {
-			let n = e.options, r = e.font, i = e.label, a = e.textOffset;
-			Zr(t, i, 0, a, r, n);
+			let n = e.options, r = e.font;
+			Zr(t, e.label, 0, e.textOffset, r, n);
 		}
 		n && Gr(t);
 	}
@@ -5006,8 +5003,8 @@ var yc = /* #__PURE__ */ new class {
 	_notify(e, t, n, r) {
 		r ||= {};
 		for (let i of e) {
-			let e = i.plugin, a = e[n];
-			if (V(a, [
+			let e = i.plugin;
+			if (V(e[n], [
 				t,
 				r,
 				i.options
@@ -5202,8 +5199,8 @@ var Bc = (e, t, n) => {
 		]]);
 	}
 	pluginScopeKeys(e) {
-		let t = e.id, n = this.type;
-		return zc(`${n}-plugin-${t}`, () => [[`plugins.${t}`, ...e.additionalOptionScopes || []]]);
+		let t = e.id;
+		return zc(`${this.type}-plugin-${t}`, () => [[`plugins.${t}`, ...e.additionalOptionScopes || []]]);
 	}
 	_cachedScopes(e, t) {
 		let n = this._scopeCache, r = n.get(e);
@@ -6192,10 +6189,10 @@ function Ul(e, t) {
 function Wl(e, t, n) {
 	let r = [];
 	for (let i = 0; i < n.length; i++) {
-		let a = n[i], { first: o, last: s, point: c } = Gl(a, t, "x");
-		if (!(!c || o && s)) {
-			if (o) r.unshift(c);
-			else if (e.push(c), !s) break;
+		let { first: a, last: o, point: s } = Gl(n[i], t, "x");
+		if (!(!s || a && o)) {
+			if (a) r.unshift(s);
+			else if (e.push(s), !o) break;
 		}
 	}
 	e.push(...r);
@@ -6431,7 +6428,7 @@ var ou = {
 	},
 	nearest(e, t) {
 		if (!e.length) return !1;
-		let n = t.x, r = t.y, i = Infinity, a, o, s;
+		let n = t.x, r = t.y, i = 1e400, a, o, s;
 		for (a = 0, o = e.length; a < o; ++a) {
 			let n = e[a].element;
 			if (n && n.hasValue()) {
@@ -7014,7 +7011,7 @@ var Nu = class extends mc {
 		return t ? (n = Math.ceil(this.max / t) - Math.floor(this.min / t) + 1, n > 1e3 && (console.warn(`scales.${this.id}.ticks.stepSize: ${t} would result generating up to ${n} ticks. Limiting to 1000.`), n = 1e3)) : (n = this.computeTickLimit(), e ||= 11), e && (n = Math.min(e, n)), n;
 	}
 	computeTickLimit() {
-		return Infinity;
+		return 1e400;
 	}
 	buildTicks() {
 		let e = this.options, t = e.ticks, n = this.getTickLimit();
@@ -7579,7 +7576,7 @@ var fd = class extends mc {
 		a && o || (s(this._getLabelBounds()), (e.bounds !== "ticks" || e.ticks.source !== "labels") && s(this.getMinMax(!1))), r = R(r) && !isNaN(r) ? r : +t.startOf(Date.now(), n), i = R(i) && !isNaN(i) ? i : +t.endOf(Date.now(), n) + 1, this.min = Math.min(r, i - 1), this.max = Math.max(r + 1, i);
 	}
 	_getLabelBounds() {
-		let e = this.getLabelTimestamps(), t = Infinity, n = -Infinity;
+		let e = this.getLabelTimestamps(), t = 1e400, n = -1e400;
 		return e.length && (t = e[0], n = e[e.length - 1]), {
 			min: t,
 			max: n
@@ -7588,8 +7585,8 @@ var fd = class extends mc {
 	buildTicks() {
 		let e = this.options, t = e.time, n = e.ticks, r = n.source === "labels" ? this.getLabelTimestamps() : this._generate();
 		e.bounds === "ticks" && r.length && (this.min = this._userMin || r[0], this.max = this._userMax || r[r.length - 1]);
-		let i = this.min, a = this.max, o = ni(r, i, a);
-		return this._unit = t.unit || (n.autoSkip ? od(t.minUnit, this.min, this.max, this._getLabelCapacity(i)) : sd(this, o.length, t.minUnit, this.min, this.max)), this._majorUnit = !n.major.enabled || this._unit === "year" ? void 0 : cd(this._unit), this.initOffsets(r), e.reverse && o.reverse(), dd(this, o, this._majorUnit);
+		let i = this.min, a = ni(r, i, this.max);
+		return this._unit = t.unit || (n.autoSkip ? od(t.minUnit, this.min, this.max, this._getLabelCapacity(i)) : sd(this, a.length, t.minUnit, this.min, this.max)), this._majorUnit = !n.major.enabled || this._unit === "year" ? void 0 : cd(this._unit), this.initOffsets(r), e.reverse && a.reverse(), dd(this, a, this._majorUnit);
 	}
 	afterAutoSkip() {
 		this.options.offsetAfterAutoskip && this.initOffsets(this.ticks.map((e) => +e.value));

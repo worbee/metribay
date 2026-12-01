@@ -46,7 +46,7 @@ Signs in, then saves `{locale}/{page}-{theme}.png` under `site/src/assets/app-sc
 app(DemoData::class)->populate($workspace, seed: 2026, now: CarbonImmutable::parse('2026-11-03 12:00', 'UTC'), days: 100);
 ```
 
-`populate()` stores the portfolio in any workspace through `MetricStore::persist()`, the same path real collection uses, so stored rows pass the same validation. It then seals a monthly report for every closed month that has daily figures; the current month stays open. Pass `labelled: false` for plain names. `new SamplePortfolio($seed, $now, $days)` returns the same data without a database (`SampleProject` / `SampleSource` objects holding `CollectionResult`s), which is handy for unit-style tests. The same seed and the same `now` always give identical data; another seed gives other noise around the same story. Tests run on SQLite and PostgreSQL.
+`populate()` stores the portfolio in any workspace through `MetricStore::persist()`, the same path real collection uses, so stored rows pass the same validation. It then writes a monthly report for every closed month that has daily figures. As `metribay:monthly-reports` does, the newest closed month stays open until the 5th and older months are sealed; the current month has none. Pass `labelled: false` for plain names. `new SamplePortfolio($seed, $now, $days)` returns the same data without a database (`SampleProject` / `SampleSource` objects holding `CollectionResult`s), which is handy for unit-style tests. The same seed and the same `now` always give identical data; another seed gives other noise around the same story. Tests run on SQLite and PostgreSQL.
 
 ## The portfolio
 

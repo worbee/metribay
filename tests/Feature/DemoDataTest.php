@@ -18,6 +18,7 @@ use Metribay\Core\Models\Workspace;
 use Metribay\Core\Services\DashboardData;
 use Metribay\Core\Services\DemoData;
 use Metribay\Core\Services\WorkspaceContext;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class DemoDataTest extends TestCase
@@ -159,6 +160,29 @@ class DemoDataTest extends TestCase
         // An installation that does collect still reports the same sources as overdue.
         config(['metribay.collection.enabled' => true]);
         $this->assertGreaterThan($fresh, $failed());
+    }
+
+    /** @return array<string, array{0: string, 1: bool}> */
+    public static function sealDays(): array
+    {
+        return ['before the seal day' => ['2026-12-02 09:00:00', false], 'on the seal day' => ['2026-12-05 09:00:00', true]];
+    }
+
+    #[DataProvider('sealDays')]
+    public function test_the_newest_closed_month_stays_open_until_the_seal_day(string $now, bool $sealed): void
+    {
+        app(DemoData::class)->populate($this->workspace, now: CarbonImmutable::parse($now, 'UTC'), days: 75);
+
+        app(WorkspaceContext::class)->run($this->workspace, function () use ($sealed): void {
+            $tallybird = Project::query()->where('slug', 'sample-tallybird')->firstOrFail();
+            $report = fn (string $month): ?MonthlyReport => MonthlyReport::query()->where('project_id', $tallybird->id)->whereDate('month', $month)->first();
+            $this->assertSame($sealed, $report('2026-11-01')?->sealed_at !== null);
+            $this->assertNotNull($report('2026-10-01')?->sealed_at);
+            $this->assertNull($report('2026-12-01'));
+            // A sealed month is final for every provider, so its top lists are there.
+            $ga4 = collect($report('2026-10-01')->payload['sources'])->firstWhere('kind', 'ga4');
+            $this->assertNotSame([], collect($ga4['breakdowns'])->where('dimension', 'referrer')->all());
+        });
     }
 
     public function test_the_command_adds_labelled_samples_and_only_rebuilds_a_dedicated_database(): void

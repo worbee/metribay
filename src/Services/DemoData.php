@@ -6,6 +6,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Metribay\Core\Console\MonthlyReportsCommand;
 use Metribay\Core\Demo\SamplePortfolio;
 use Metribay\Core\Models\DailyMetric;
 use Metribay\Core\Models\Project;
@@ -107,7 +108,10 @@ class DemoData
         });
     }
 
-    /** One sealed report for every closed month the project has daily figures for. The current month stays open. */
+    /**
+     * One report for every closed month the project has daily figures for. As metribay:monthly-reports does, the newest
+     * closed month stays open for late data until the seal day; older months are sealed. The current month has none.
+     */
     private function reports(Workspace $workspace, Project $project, CarbonImmutable $now): void
     {
         $earliest = DailyMetric::query()->whereIn('source_id', $project->sources()->pluck('id'))->min('date');
@@ -116,9 +120,10 @@ class DemoData
         }
         $cursor = CarbonImmutable::parse(substr((string) $earliest, 0, 7).'-01', 'UTC')->startOfMonth();
         $closed = $now->startOfMonth()->subMonth()->startOfMonth();
+        $sealNewest = (int) $now->day >= MonthlyReportsCommand::SEAL_DAY;
         $snapshots = app(MonthlySnapshot::class);
         while ($cursor->lte($closed)) {
-            $snapshots->store($workspace, $project, $cursor->format('Y-m'), true, $now);
+            $snapshots->store($workspace, $project, $cursor->format('Y-m'), $cursor->lt($closed) || $sealNewest, $now);
             $cursor = $cursor->addMonth();
         }
     }
