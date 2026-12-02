@@ -4,8 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "prebuild": "node scripts/check-node-modules.mjs",
     "build": "vite build",
     "test": "node --test tests/js/*.test.mjs",
+    "predev": "node scripts/check-node-modules.mjs",
     "dev": "vite build --watch"
   },
   "dependencies": {
