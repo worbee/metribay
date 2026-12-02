@@ -80,7 +80,9 @@ Layout rules:
 - A group with a single chart, or that fits in three columns, takes half the width and pairs with the next group of the same kind (for example Distribution beside Reliability).
 - If a group's lead metric is missing, the next metric in the table becomes the lead.
 - When two sources provide the same metric (two repositories, Umami and GA4, Plausible and Matomo), each gets its own chart labelled with the source; the first source in project order provides the lead.
-- Charts without any data in the period collapse to one line ("Response time · no data for this period") instead of a full card.
+- Charts with nothing to draw share one line per group, at the end of the group. **No data for this period** lists the charts without any value in the period (unknown). **Zero all period** lists the charts whose recorded days are all 0 in the period and the period before; a fall to zero keeps its chart, and status codes never count (0 is Paused). Each name keeps its hide button. Yesterday keeps its number tiles.
+- A group with no chart, top queries or breakdown left shrinks to its heading, its sources and those lines, without a collapse toggle. Source warnings stay as they are.
+- Breakdown tabs with no rows in the period are left out. A block with no tab left becomes a name on the group's no-data line; empty Goals leave with Conversions.
 
 ## Chart chrome
 
@@ -175,8 +177,8 @@ Constraints: sizes snap to the grid; charts reorder within their group and group
 ## Implementation
 
 - Layout rules live in `src/Metrics/ProjectLayout.php` (groups, lead and sizes, grid spans, half-width pairing, polarity, page speed thresholds, value formatting). `src/Livewire/ProjectCharts.php` passes its rows, the project's overview summary and source status counts to `resources/views/components/project-charts.blade.php`, which now also renders the page header.
-- Partials: `project-group` (heading, sources, legend, source notices, grid), `metric` (sizes `l`, `s`, `n`), `metric-strip` (monitor status), `page-speed`, `source-notice`, `chart-hide`. `overview-change` takes an optional `polarity`; its classes are `is-good` / `is-bad`.
+- Partials: `project-group` (heading, sources, legend, source notices, grid), `metric` (sizes `l`, `s`, `n`), `metric-strip` (monitor status), `metric-lines` (the no-data and zero lines), `page-speed`, `source-notice`, `chart-hide`. `overview-change` takes an optional `polarity`; its classes are `is-good` / `is-bad`.
 - Charts stay on Chart.js (`resources/js/app.js`): sizes `l`/`s`/`n`, dashed segment into partial dates with a hollow end point, a shared crosshair by reporting date, and group legends that toggle a series on every chart of the group.
-- Differences from the mockup: small charts also draw event markers (otherwise events tied to a second source would appear on no chart); number-tile sparklines are not anchored at zero; daily-value tables list the newest date first; several "no data" charts each get their own line.
+- Differences from the mockup: small charts also draw event markers (otherwise events tied to a second source would appear on no chart); number-tile sparklines are not anchored at zero; daily-value tables list the newest date first.
 - Tests: `tests/Feature/ProjectPageLayoutTest.php`, `tests/Feature/ReportingPeriodTest.php`.
 

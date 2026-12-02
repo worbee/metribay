@@ -31,9 +31,13 @@ class ProjectRefreshTest extends TestCase
         });
         $this->actingAs($owner)->get('/w/refresh')->assertOk()->assertSee('data-hourly-refresh', false)->assertDontSee('wire:poll.15s', false);
         $this->get('/w/refresh/projects/'.$project->id.'?days=7')->assertOk()->assertSee('data-hourly-refresh', false)->assertSee('new-event');
-        $component = Livewire::test(ProjectCharts::class, ['workspaceId' => $workspace->id, 'projectId' => $project->id, 'days' => 7])->assertSee('No data for this period');
-        app(WorkspaceContext::class)->run($workspace, fn () => DailyMetric::create(['source_id' => $source->id, 'metric' => 'downloads', 'date' => now()->toDateString(), 'value' => 1234, 'is_partial' => false, 'collected_at' => now()]));
-        $component->call('$refresh')->assertSet('days', 7)->assertSee('data-metric-chart', false)->assertSee('1234');
+        $component = Livewire::test(ProjectCharts::class, ['workspaceId' => $workspace->id, 'projectId' => $project->id, 'days' => 7])
+            ->assertSee('No data for this period')->assertSee('is-compact', false)->assertDontSee('data-group-toggle', false);
+        // Zero every day is a measurement: still one line, never "No data".
+        $metric = app(WorkspaceContext::class)->run($workspace, fn () => DailyMetric::create(['source_id' => $source->id, 'metric' => 'downloads', 'date' => now()->toDateString(), 'value' => 0, 'is_partial' => false, 'collected_at' => now()]));
+        $component->call('$refresh')->assertSee('Zero all period')->assertDontSee('No data for this period')->assertDontSee('data-metric-chart', false);
+        app(WorkspaceContext::class)->run($workspace, fn () => $metric->update(['value' => 1234]));
+        $component->call('$refresh')->assertSet('days', 7)->assertSee('data-metric-chart', false)->assertSee('1234')->assertDontSee('is-compact', false);
         Http::assertNothingSent();
     }
 

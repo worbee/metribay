@@ -78,6 +78,7 @@ final class ProjectLayout
             }
             $cards = [];
             $lines = [];
+            $zeros = [];
             $multiple = count($members) > 1;
             foreach ($keys as $metricKey) {
                 foreach ($members as $source) {
@@ -89,7 +90,9 @@ final class ProjectLayout
                         continue;
                     }
                     $card = ['metric' => $metric, 'source' => $source, 'label' => $multiple ? $source['label'] : null];
-                    if (array_filter(array_column($metric['series'], 'value'), fn (mixed $value): bool => $value !== null) !== []) {
+                    if (! $singleDay && self::isFlatZero($metric)) {
+                        $zeros[] = $card;
+                    } elseif (array_filter(array_column($metric['series'], 'value'), fn (mixed $value): bool => $value !== null) !== []) {
                         $cards[] = $card;
                     } elseif (! in_array($metricKey, self::OPTIONAL, true)) {
                         $lines[] = $card;
@@ -105,19 +108,28 @@ final class ProjectLayout
                         $reports[(int) $source['id']] = $sourceReports;
                     }
                 }
-                if ($reports !== []) {
-                    $dimensions = array_values(array_filter(AudienceBreakdowns::BLOCKS[$blockKey], fn (string $dimension): bool => collect($reports)->contains(fn (array $byDimension): bool => isset($byDimension[$dimension]))));
+                if ($reports === []) {
+                    continue;
+                }
+                // Only tabs with rows; a block with none becomes a no-data line (Goals simply leave, like Conversions).
+                $dimensions = array_values(array_filter(AudienceBreakdowns::BLOCKS[$blockKey], fn (string $dimension): bool => collect($reports)->contains(fn (array $byDimension): bool => ($byDimension[$dimension]['rows'] ?? []) !== [])));
+                if ($dimensions !== []) {
                     $blocks[] = ['key' => $blockKey, 'dimensions' => $dimensions, 'reports' => $reports];
+                } elseif ($key !== 'conversions') {
+                    $first = collect($members)->firstWhere('id', array_key_first($reports));
+                    $lines[] = ['metric' => ['key' => $blockKey, 'label' => AudienceBreakdowns::BLOCK_LABELS[$blockKey], 'series' => []], 'source' => $first, 'label' => null, 'block' => true];
                 }
             }
             $queries = array_values(array_filter(array_map(fn (array $source): ?array => $source['queries'] ?? null, $members)));
             // Search Console first: it reports daily and usually has the larger audience.
             usort($queries, fn (array $a, array $b): int => array_search($a['source']['kind'], ProviderCatalog::QUERY_PROVIDERS, true) <=> array_search($b['source']['kind'], ProviderCatalog::QUERY_PROVIDERS, true));
             // A group whose charts are all hidden leaves the page; the hidden-charts line at the end still counts them.
-            if ($cards === [] && $lines === [] && $queries === [] && $blocks === [] && ($key === 'conversions' || ($hidden > 0 && ! collect($members)->contains(fn (array $source): bool => ! $source['last_success_at'] || in_array($source['status'], ['failed', 'delayed'], true))))) {
+            if ($cards === [] && $lines === [] && $zeros === [] && $queries === [] && $blocks === [] && ($key === 'conversions' || ($hidden > 0 && ! collect($members)->contains(fn (array $source): bool => ! $source['last_success_at'] || in_array($source['status'], ['failed', 'delayed'], true))))) {
                 continue;
             }
-            $groups[] = ['key' => $key, 'title' => self::TITLES[$key], 'sources' => $members, 'cards' => $cards, 'lines' => $lines, 'queries' => $queries, 'blocks' => $blocks, 'events' => self::events($members)];
+            $groups[] = ['key' => $key, 'title' => self::TITLES[$key], 'sources' => $members, 'cards' => $cards, 'lines' => $lines, 'zeros' => $zeros, 'queries' => $queries, 'blocks' => $blocks, 'events' => self::events($members),
+                // Nothing to draw: the group shrinks to its heading and one line.
+                'compact' => $cards === [] && $queries === [] && $blocks === [] && ($lines !== [] || $zeros !== [])];
         }
 
         $rows = [];
@@ -212,6 +224,23 @@ final class ProjectLayout
         return array_intersect_key($source['breakdowns'][$block] ?? [], array_flip(AudienceBreakdowns::BLOCKS[$block]));
     }
 
+    /**
+     * Zero on every recorded day of the period and of the period before: a measurement, not missing data, but no chart is needed.
+     * A fall to zero keeps its chart. Status codes are not quantities (0 is Paused).
+     *
+     * @param  array<string, mixed>  $metric
+     */
+    public static function isFlatZero(array $metric): bool
+    {
+        if (($metric['unit'] ?? 'count') === 'status') {
+            return false;
+        }
+        $current = array_filter(array_column($metric['series'] ?? [], 'value'), fn (mixed $value): bool => $value !== null);
+        $previous = array_filter(array_column($metric['previous_series'] ?? [], 'value'), fn (mixed $value): bool => $value !== null);
+
+        return $current !== [] && array_filter([...$current, ...$previous], fn (mixed $value): bool => (float) $value !== 0.0) === [];
+    }
+
     /** @param array<string, mixed> $source */
     private static function hasData(array $source, string $metricKey): bool
     {
@@ -236,7 +265,7 @@ final class ProjectLayout
     /**
      * Gives every card a size and its column span on a six-column grid.
      *
-     * @param  array{key: string, title: string, sources: list<array<string, mixed>>, cards: list<array<string, mixed>>, lines: list<array<string, mixed>>, queries: list<array<string, mixed>>, blocks: list<array<string, mixed>>, events: int}  $group
+     * @param  array{key: string, title: string, sources: list<array<string, mixed>>, cards: list<array<string, mixed>>, lines: list<array<string, mixed>>, zeros: list<array<string, mixed>>, queries: list<array<string, mixed>>, blocks: list<array<string, mixed>>, events: int, compact: bool}  $group
      * @return array<string, mixed>
      */
     private static function place(array $group, bool $half, bool $singleDay = false): array

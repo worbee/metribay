@@ -63,6 +63,42 @@ class ProjectLayoutTest extends TestCase
         $this->assertSame(['visits'], array_map(fn ($line) => $line['metric']['key'], $group['lines']));
     }
 
+    public function test_flat_zero_metrics_become_one_line_but_a_fall_to_zero_keeps_its_chart(): void
+    {
+        $source = $this->fake(1, 'github', ['commits', 'prs_merged', 'pipeline_runs_failed', 'open_issues']);
+        $zero = fn (array $metric, array $previous = []): array => ['value' => 0.0, 'series' => [['date' => '2026-11-01', 'value' => 0.0, 'partial' => false], ['date' => '2026-11-02', 'value' => null, 'partial' => false]], 'previous_series' => $previous] + $metric;
+        $source['metrics'][1] = $zero($source['metrics'][1], [['date' => '2026-10-31', 'value' => 4.0, 'partial' => false]]);
+        $source['metrics'][2] = $zero($source['metrics'][2]);
+        [$group] = ProjectLayout::rows([$source])[0];
+        $this->assertSame(['commits', 'prs_merged', 'open_issues'], array_map(fn ($card) => $card['metric']['key'], $group['cards']));
+        $this->assertSame(['pipeline_runs_failed'], array_map(fn ($card) => $card['metric']['key'], $group['zeros']));
+        $this->assertFalse($group['compact']);
+
+        // Zero is not unknown: a status code 0 (Paused) and missing values never count as flat zero; a single day keeps number tiles.
+        $this->assertFalse(ProjectLayout::isFlatZero(['unit' => 'status', 'series' => [['value' => 0]]]));
+        $this->assertFalse(ProjectLayout::isFlatZero(['series' => [['value' => null]]]));
+        $this->assertSame([], ProjectLayout::rows([$source], true)[0][0]['zeros']);
+    }
+
+    public function test_a_group_without_anything_to_draw_is_compact_and_empty_breakdown_tabs_leave(): void
+    {
+        [$group] = ProjectLayout::rows([$this->fake(1, 'wporg', ['downloads'], ['downloads'])])[0];
+        $this->assertTrue($group['compact']);
+        $this->assertSame(['downloads'], array_map(fn ($line) => $line['metric']['key'], $group['lines']));
+
+        $report = fn (array $rows): array => ['rows' => $rows, 'measure' => 'visits'];
+        $umami = $this->fake(2, 'umami', ['visits']) + ['breakdowns' => [
+            'acquisition' => ['channel' => $report([['label' => 'Direct', 'value' => 3]]), 'referrer' => $report([])],
+            'locations' => ['country' => $report([]), 'device' => $report([])],
+            'goals' => ['goal' => $report([])],
+        ]];
+        $groups = array_merge(...ProjectLayout::rows([$umami]));
+        $this->assertSame(['audience'], array_column($groups, 'key'), 'Empty goals leave with Conversions.');
+        $this->assertSame([['acquisition', ['channel']]], array_map(fn ($block) => [$block['key'], $block['dimensions']], $groups[0]['blocks']));
+        $this->assertSame(['locations'], array_map(fn ($line) => $line['metric']['key'], $groups[0]['lines']));
+        $this->assertFalse($groups[0]['compact']);
+    }
+
     public function test_several_sources_get_labelled_charts_and_pending_sources_add_none(): void
     {
         [$group] = ProjectLayout::rows([

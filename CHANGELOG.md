@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.12.0 — 2026-12-02
+
+- **Quieter project page.** Charts with no data in the period share one line per group instead of a line each, and charts that are 0 on every recorded day (and were 0 before) share a "Zero all period" line instead of a flat chart. A fall to zero keeps its chart. A group with nothing else to draw shrinks to its heading and those lines. Breakdown tabs without rows are left out, and a breakdown with none becomes a name on the no-data line. Every name keeps its hide button; source warnings are unchanged.
+- One new string in all twelve languages. No migration or configuration change.
 
 ## 1.11.1 — 2026-12-01
 
@@ -249,7 +252,7 @@ First public release.
 - Turn each GitHub Actions workflow run into one deployment event per environment instead of one per job and re-run. The event is dated by the run's last success and links to the run; a run whose latest outcome was a failure is skipped. Deployments outside Actions stay one event each, linking to the commit.
 - Import only deployments from the repository's default branch or a tag. Deployments from other branches, or whose branch was deleted, are skipped: for example, jobs that only use the production environment's secrets on pull requests. Existing deployment events are replaced at the next sync. No migration or new strings.
 
-## Unreleased
+## 1.12.0 — 2026-12-02
 
 ## 1.9.0 — 2026-11-28
 
