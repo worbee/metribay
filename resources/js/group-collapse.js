@@ -1,6 +1,13 @@
 /** Collapsible project groups. The preference is per viewer, workspace and project, and makes no server write. */
 export const GROUP_STORAGE_VERSION = 'v1';
-export const KNOWN_GROUPS = ['revenue', 'audience', 'product', 'social', 'search', 'development', 'distribution', 'content', 'reliability', 'page_speed'];
+export const KNOWN_GROUPS = ['revenue', 'audience', 'conversions', 'product', 'social', 'search', 'development', 'distribution', 'content', 'reliability', 'page_speed'];
+const GROUP_KEY = /^[a-z][a-z0-9_]{0,39}$/;
+
+/** @returns {string[]} The page's listed group keys plus every collapsible section's key, so a host section (such as Cloud's SEO) is remembered too. */
+export function groupKeys(listed, rendered) {
+    const keys = [...String(listed || '').split(','), ...rendered].map(key => String(key).trim()).filter(key => GROUP_KEY.test(key));
+    return keys.length ? [...new Set(keys)] : KNOWN_GROUPS;
+}
 
 export function storageKey(viewerId, workspaceId, projectId) {
     return `metribay.groups.${GROUP_STORAGE_VERSION}.${viewerId}.${workspaceId}.${projectId}`;
@@ -55,8 +62,8 @@ function scopeElement() {
 }
 
 function knownKeys(scope) {
-    const listed = (scope?.dataset.groupKeys || '').split(',').filter(key => KNOWN_GROUPS.includes(key));
-    return listed.length ? listed : KNOWN_GROUPS;
+    const rendered = scope ? [...scope.querySelectorAll('[data-collapsible][data-group-key]')].map(group => group.dataset.groupKey) : [];
+    return groupKeys(scope?.dataset.groupKeys, rendered);
 }
 
 function currentKey(scope = scopeElement()) {
@@ -120,8 +127,15 @@ function remember(key, change) {
     writeCollapsed(currentKey(scope), [...stored], known);
 }
 
+/** The visible title of a collapsible group works as its toggle; the chevron button stays the keyboard control. */
+function titleToggle(target) {
+    const heading = target.closest?.('.group-title h2');
+    if (!heading || target.closest('a, button, input, select, textarea, label')) return null;
+    return heading.closest('.group-title')?.querySelector('[data-group-toggle]') ?? null;
+}
+
 function onClick(event) {
-    const toggle = event.target.closest?.('[data-group-toggle]');
+    const toggle = event.target.closest?.('[data-group-toggle]') ?? titleToggle(event.target);
     if (toggle) {
         const group = toggle.closest('[data-collapsible]');
         const key = group?.dataset.groupKey;

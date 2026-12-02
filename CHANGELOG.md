@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Every project group folds.** Conversions and sections added by a host (such as Cloud's SEO) now stay folded when clicked; before, the next redraw opened them again because only a fixed list of groups was remembered. A group's title now folds and unfolds it too, next to the chevron.
+
 ## 1.12.0 — 2026-12-02
 
 - **Quieter project page.** Charts with no data in the period share one line per group instead of a line each, and charts that are 0 on every recorded day (and were 0 before) share a "Zero all period" line instead of a flat chart. A fall to zero keeps its chart. A group with nothing else to draw shrinks to its heading and those lines. Breakdown tabs without rows are left out, and a breakdown with none becomes a name on the no-data line. Every name keeps its hide button; source warnings are unchanged.
