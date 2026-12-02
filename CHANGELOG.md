@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.12.1 — 2026-12-02
 
 - **Every project group folds.** Conversions and sections added by a host (such as Cloud's SEO) now stay folded when clicked; before, the next redraw opened them again because only a fixed list of groups was remembered. A group's title now folds and unfolds it too, next to the chevron.
+- Asset builds (`npm run build`, `npm run dev`) refuse to start when `node_modules` no longer matches `package-lock.json`, so the committed `dist/` always equals CI's build.
+- No migration, configuration or new string.
 
 ## 1.12.0 — 2026-12-02
 
