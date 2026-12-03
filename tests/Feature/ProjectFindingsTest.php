@@ -7,6 +7,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Metribay\Core\Metrics\Period;
 use Metribay\Core\Metrics\ProjectFindings;
+use Metribay\Core\Models\ChannelDay;
 use Metribay\Core\Models\DailyMetric;
 use Metribay\Core\Models\HiddenChart;
 use Metribay\Core\Models\Project;
@@ -369,7 +370,92 @@ class ProjectFindingsTest extends TestCase
         $report = $this->findings([['id' => $source->id, 'kind' => 'umami', 'label' => 'Website', 'enabled' => true, 'status' => 'healthy']]);
         $this->assertFalse($report['checked']);
         $this->assertSame([], $report['findings']);
-        $this->assertStringContainsString('Connect one of those sources', $report['notes'][0]);
+        $this->assertStringContainsString('Connect UptimeRobot, Search Console or an analytics source with channels', $report['notes'][0]);
+    }
+
+    /**
+     * Visits per channel for the 21 days before 9 Nov, with today partial. $days overrides whole dates.
+     *
+     * @param  array<string, float>  $usual  channel => visits on an ordinary day
+     * @param  array<string, array<string, float>>  $days  date => channel => visits
+     */
+    private function channels(Source $source, array $usual, array $days = [], array $partial = []): void
+    {
+        $this->scoped(function () use ($source, $usual, $days, $partial) {
+            $today = CarbonImmutable::parse('2026-11-09');
+            for ($i = 0; $i <= 21; $i++) {
+                $date = $today->subDays($i)->toDateString();
+                foreach ($days[$date] ?? $usual as $channel => $visits) {
+                    ChannelDay::query()->insert(['workspace_id' => $this->workspace->id, 'source_id' => $source->id, 'date' => $date, 'channel' => $channel,
+                        'visits' => $visits, 'is_partial' => $i === 0 || in_array($date, $partial, true), 'collected_at' => CarbonImmutable::now('UTC')]);
+                }
+            }
+        });
+    }
+
+    private function analytics(Source $source, array $extra = []): array
+    {
+        return $extra + ['id' => $source->id, 'kind' => $source->kind, 'label' => $source->label, 'status' => 'healthy', 'enabled' => true, 'reporting_timezone' => 'UTC', 'hidden_keys' => []];
+    }
+
+    public function test_a_day_of_visits_that_jumped_through_one_channel_is_a_finding(): void
+    {
+        $source = $this->source('ga4', 'Journal site');
+        $this->channels($source, ['direct' => 50, 'organic_search' => 100], ['2026-11-05' => ['direct' => 400, 'organic_search' => 110], '2026-11-07' => ['direct' => 180, 'organic_search' => 100]]);
+
+        $report = $this->findings([$this->analytics($source)]);
+        $this->assertTrue($report['checked']);
+        $this->assertCount(1, $report['findings']);
+        $finding = $report['findings'][0];
+        $this->assertSame('traffic_spike', $finding['kind']);
+        $this->assertSame('Visits jumped through one channel on Journal site', $finding['title']);
+        $this->assertSame('Google Analytics 4 recorded 510 visits on 5 Nov 2026, against a usual 150 a day in the 14 days before. Direct brought 400 of them, usually 50.', $finding['evidence']);
+        $this->assertStringContainsString('automated traffic', $finding['extra']);
+        $this->assertSame('breakdown-acquisition', $finding['anchor']);
+        $this->assertSame(['from' => '2026-11-05', 'to' => '2026-11-05'], $finding['period']);
+        $this->assertSame('Open Acquisition, 5 Nov 2026', $finding['action']);
+
+        $hidden = $this->findings([$this->analytics($source, ['hidden_keys' => ['acquisition']])]);
+        $this->assertSame('hidden-charts', $hidden['findings'][0]['anchor']);
+
+        // A source that is not healthy is not read.
+        $this->assertSame([], $this->findings([$this->analytics($source, ['status' => 'delayed'])])['findings']);
+    }
+
+    public function test_a_broad_rise_a_small_jump_and_a_partial_day_are_not_spikes(): void
+    {
+        $broad = $this->source('ga4', 'Broad');
+        $this->channels($broad, ['direct' => 50, 'organic_search' => 100], ['2026-11-05' => ['direct' => 150, 'organic_search' => 300]]);
+        $small = $this->source('matomo', 'Small');
+        $this->channels($small, ['direct' => 10, 'organic_search' => 20], ['2026-11-05' => ['direct' => 109, 'organic_search' => 20]]);
+        $partial = $this->source('ga4', 'Partial');
+        $this->channels($partial, ['direct' => 50, 'organic_search' => 100], ['2026-11-08' => ['direct' => 900, 'organic_search' => 100]], ['2026-11-08']);
+
+        foreach ([$broad, $small, $partial] as $source) {
+            $report = $this->findings([$this->analytics($source)]);
+            $this->assertTrue($report['checked'], $source->label);
+            $this->assertSame([], $report['findings'], $source->label);
+        }
+
+        // Without enough known days before, nothing is compared.
+        $young = $this->source('ga4', 'Young');
+        $this->scoped(fn () => ChannelDay::query()->insert(['workspace_id' => $this->workspace->id, 'source_id' => $young->id, 'date' => '2026-11-05', 'channel' => 'direct',
+            'visits' => 900, 'is_partial' => false, 'collected_at' => CarbonImmutable::now('UTC')]));
+        $report = $this->findings([$this->analytics($young)]);
+        $this->assertFalse($report['checked']);
+        $this->assertSame([], $report['findings']);
+    }
+
+    public function test_the_overview_renders_a_traffic_spike_after_a_search_loss(): void
+    {
+        $search = $this->source('gsc', 'Journal');
+        $this->clicks($search, $this->window(30, 10));
+        $analytics = $this->source('ga4', 'Journal site');
+        $this->channels($analytics, ['direct' => 50, 'organic_search' => 100], ['2026-11-05' => ['direct' => 400, 'organic_search' => 110]]);
+
+        $this->actingAs($this->owner)->get('/w/findings/projects/'.$this->project->id.'?view=overview')->assertOk()
+            ->assertSeeInOrder(['Search clicks fell on Journal', 'Visits jumped through one channel on Journal site'])
+            ->assertSee('from=2026-11-05&amp;to=2026-11-05#breakdown-acquisition', false);
     }
 
     public function test_the_overview_renders_a_qualifying_search_finding(): void

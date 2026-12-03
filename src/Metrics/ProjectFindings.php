@@ -5,14 +5,18 @@ namespace Metribay\Core\Metrics;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Number;
+use Metribay\Core\Models\ChannelDay;
 use Metribay\Core\Models\DailyMetric;
 use Metribay\Core\Models\ProjectEvent;
 use Metribay\Core\Models\SearchQuery;
+use Metribay\Core\Services\AudienceBreakdowns;
+use Metribay\Core\Services\ProviderCatalog;
 use Metribay\Core\Services\SearchQueries;
 
 /**
  * Up to three recent findings for a project, from data already stored in the workspace.
- * A current monitor incident comes first, then the largest qualifying fall in Google search clicks.
+ * A current monitor incident comes first, then the largest qualifying fall in Google search clicks,
+ * then the largest day of visits that jumped mostly through one channel.
  * See docs/PROJECT_PAGE.md for the thresholds and display rules.
  */
 class ProjectFindings
@@ -20,6 +24,21 @@ class ProjectFindings
     public const MIN_CLICK_LOSS = 25;
 
     public const MIN_CLICK_RATIO = 0.20;
+
+    /** A traffic spike: a day with at least this many visits above the usual day ... */
+    public const MIN_SPIKE_VISITS = 100;
+
+    /** ... at least this many times the usual day ... */
+    public const MIN_SPIKE_RATIO = 2.0;
+
+    /** ... where one channel brought at least this share of the extra visits, and the other channels together stayed under MIN_SPIKE_RATIO of their usual day. */
+    public const MIN_SPIKE_CHANNEL_SHARE = 0.6;
+
+    /** The usual day is the median of this many days before the spike, ... */
+    private const BASELINE = 14;
+
+    /** ... of which at least this many must be known and final. */
+    private const MIN_BASELINE_DAYS = 10;
 
     private const WINDOW = 7;
 
@@ -72,13 +91,27 @@ class ProjectFindings
         }
         usort($losses, fn (array $a, array $b): int => [$b['loss'], $a['source_id']] <=> [$a['loss'], $b['source_id']]);
 
+        $trafficIds = $this->channelSourceIds($sources);
+        $spikes = [];
+        foreach ($sources as $source) {
+            if (! in_array((int) $source['id'], $trafficIds, true) || ($source['status'] ?? '') !== 'healthy' || ! ($source['enabled'] ?? false)) {
+                continue;
+            }
+            $result = $this->spike($source, $now);
+            $checked = $checked || $result['checked'];
+            if ($result['finding'] !== null) {
+                $spikes[] = $result['finding'];
+            }
+        }
+        usort($spikes, fn (array $a, array $b): int => [$b['loss'], $a['source_id']] <=> [$a['loss'], $b['source_id']]);
+
         $hasMonitor = array_filter($sources, fn (array $source): bool => ($source['kind'] ?? '') === 'uptimerobot') !== [];
         $hasSearch = array_filter($sources, fn (array $source): bool => ($source['kind'] ?? '') === 'gsc') !== [];
-        if ($sources !== [] && ! $hasMonitor && ! $hasSearch) {
-            $notes[] = __('These checks look for a current UptimeRobot incident and a fall in Google Search Console clicks. Connect one of those sources to see them.');
+        if ($sources !== [] && ! $hasMonitor && ! $hasSearch && $trafficIds === []) {
+            $notes[] = __('These checks look for a current UptimeRobot incident, a fall in Google Search Console clicks and a jump in visits from one channel. Connect UptimeRobot, Search Console or an analytics source with channels to see them.');
         }
 
-        $findings = array_values(array_filter([$incidents ? $this->monitorFinding($incidents) : null, $losses[0] ?? null]));
+        $findings = array_values(array_filter([$incidents ? $this->monitorFinding($incidents) : null, $losses[0] ?? null, $spikes[0] ?? null]));
 
         return ['findings' => array_slice($findings, 0, self::MAX), 'checked' => $checked, 'notes' => $notes];
     }
@@ -223,6 +256,130 @@ class ProjectFindings
             'anchor' => $anchor,
             'period' => ['from' => $currentStart->toDateString(), 'to' => $endDate],
         ]];
+    }
+
+    /**
+     * Sources that store visits per channel and day (Google Analytics 4 and Matomo; PostHog in the samples).
+     *
+     * @param  list<array<string, mixed>>  $sources
+     * @return list<int>
+     */
+    private function channelSourceIds(array $sources): array
+    {
+        $ids = array_map(fn (array $source): int => (int) $source['id'], $sources);
+        if ($ids === []) {
+            return [];
+        }
+
+        return ChannelDay::query()->whereIn('source_id', $ids)->distinct()->pluck('source_id')->map(fn ($id): int => (int) $id)->values()->all();
+    }
+
+    /**
+     * The largest day in the last seven final days whose visits jumped well above the usual day, mostly through one channel.
+     * Bot traffic and a link tagged with the wrong source both look like this. The usual day is the median of the 14 days before.
+     *
+     * @param  array<string, mixed>  $source
+     * @return array{checked: bool, finding: ?array<string, mixed>}
+     */
+    private function spike(array $source, CarbonImmutable $now): array
+    {
+        $today = $now->setTimezone((string) $source['reporting_timezone'])->startOfDay();
+        $from = $today->subDays(self::WINDOW + self::BASELINE)->toDateString();
+        $rows = ChannelDay::query()->where('source_id', $source['id'])->where('date', '>=', $from)->where('date', '<=', $today->toDateString())->get()
+            ->groupBy(fn (ChannelDay $row): string => $row->date->toDateString());
+        // A day without visits has no channel rows; a final zero in the daily visits makes it a known day.
+        $quiet = DailyMetric::query()->where('source_id', $source['id'])->where('metric', 'visits')->where('value', 0)->where('is_partial', false)
+            ->where('date', '>=', $from)->where('date', '<=', $today->toDateString())->get()
+            ->map(fn (DailyMetric $row): string => $row->date->toDateString())->flip();
+        $day = function (string $date) use ($rows, $quiet): ?array {
+            $day = $rows->get($date);
+            if ($day === null) {
+                return $quiet->has($date) ? [] : null;
+            }
+            if ($day->contains(fn (ChannelDay $row): bool => $row->is_partial)) {
+                return null;
+            }
+
+            return $day->mapWithKeys(fn (ChannelDay $row): array => [$row->channel => $row->visits])->all();
+        };
+
+        $checked = false;
+        $spikes = [];
+        for ($i = self::WINDOW; $i >= 1; $i--) {
+            $date = $today->subDays($i);
+            $channels = $day($date->toDateString());
+            if ($channels === null) {
+                continue;
+            }
+            $baseline = [];
+            for ($j = 1; $j <= self::BASELINE; $j++) {
+                $before = $day($date->subDays($j)->toDateString());
+                if ($before !== null) {
+                    $baseline[] = $before;
+                }
+            }
+            if (count($baseline) < self::MIN_BASELINE_DAYS) {
+                continue;
+            }
+            $checked = true;
+            $visits = array_sum($channels);
+            $usual = $this->median(array_map(fn (array $before): float => (float) array_sum($before), $baseline));
+            $extra = $visits - $usual;
+            if ($extra < self::MIN_SPIKE_VISITS || $visits + 1e-9 < self::MIN_SPIKE_RATIO * $usual) {
+                continue;
+            }
+            $lead = null;
+            foreach ($channels as $channel => $count) {
+                $channelUsual = $this->median(array_map(fn (array $before): float => (float) ($before[$channel] ?? 0.0), $baseline));
+                $gain = $count - $channelUsual;
+                if ($lead === null || $gain > $lead['gain'] || ($gain === $lead['gain'] && strcmp((string) $channel, $lead['channel']) < 0)) {
+                    $lead = ['channel' => (string) $channel, 'visits' => $count, 'usual' => $channelUsual, 'gain' => $gain];
+                }
+            }
+            if ($lead === null || self::MIN_SPIKE_CHANNEL_SHARE * $extra > $lead['gain'] + 1e-9) {
+                continue;
+            }
+            // When the other channels jumped as well, the rise is broad, not one channel's.
+            $restUsual = $this->median(array_map(fn (array $before): float => (float) array_sum($before) - (float) ($before[$lead['channel']] ?? 0.0), $baseline));
+            if ($visits - $lead['visits'] + 1e-9 >= self::MIN_SPIKE_RATIO * $restUsual) {
+                continue;
+            }
+            $spikes[] = ['date' => $date->toDateString(), 'visits' => $visits, 'usual' => $usual, 'extra' => $extra, 'lead' => $lead];
+        }
+        if ($spikes === []) {
+            return ['checked' => $checked, 'finding' => null];
+        }
+        // The largest jump wins; on a tie, the earlier day.
+        usort($spikes, fn (array $a, array $b): int => [$b['extra'], $a['date']] <=> [$a['extra'], $b['date']]);
+        $best = $spikes[0];
+
+        $channel = __(AudienceBreakdowns::CHANNEL_LABELS[$best['lead']['channel']] ?? 'Other');
+        $hidden = in_array('acquisition', $source['hidden_keys'] ?? [], true);
+        $date = $this->day($best['date']);
+
+        return ['checked' => true, 'finding' => [
+            'kind' => 'traffic_spike', 'source_id' => (int) $source['id'], 'loss' => $best['extra'],
+            'title' => __('Visits jumped through one channel on :property', ['property' => (string) $source['label']]),
+            'evidence' => __(':provider recorded :visits visits on :date, against a usual :usual a day in the 14 days before. :channel brought :channel_visits of them, usually :channel_usual.', [
+                'provider' => ProviderCatalog::all()[$source['kind']]['label'] ?? (string) $source['kind'], 'visits' => $this->count($best['visits']), 'date' => $date, 'usual' => $this->count($best['usual']),
+                'channel' => $channel, 'channel_visits' => $this->count($best['lead']['visits']), 'channel_usual' => $this->count($best['lead']['usual']),
+            ]),
+            'extra' => __('A jump from one channel is often automated traffic or a link tagged with the wrong source. Check that day’s referrers and landing pages before reading it as growth.'),
+            'context' => null,
+            'action' => $hidden ? __('Hidden charts') : __('Open Acquisition, :range', ['range' => $date]),
+            'anchor' => $hidden ? 'hidden-charts' : 'breakdown-acquisition',
+            'period' => ['from' => $best['date'], 'to' => $best['date']],
+        ]];
+    }
+
+    /** @param list<float> $values */
+    private function median(array $values): float
+    {
+        sort($values);
+        $count = count($values);
+        $middle = intdiv($count, 2);
+
+        return $count % 2 === 1 ? $values[$middle] : ($values[$middle - 1] + $values[$middle]) / 2;
     }
 
     /** @param Collection<string, DailyMetric> $rows */
