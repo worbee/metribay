@@ -22,7 +22,14 @@ final readonly class Period
 
     public const EARLIEST = '2000-01-01';
 
-    private function __construct(public int $days, public ?string $from = null, public ?string $to = null) {}
+    /** @param bool $shortened Whether a longer custom range was cut to its last MAX_DAYS days ($requestedFrom keeps the start asked for). */
+    private function __construct(public int $days, public ?string $from = null, public ?string $to = null, public bool $shortened = false, private ?string $requestedFrom = null) {}
+
+    /** The start date as requested, so a page that hands the period on (a live component) can tell it was shortened. */
+    public function requestedFrom(): ?string
+    {
+        return $this->requestedFrom ?? $this->from;
+    }
 
     public static function preset(int $days): self
     {
@@ -33,7 +40,10 @@ final readonly class Period
         return new self($days);
     }
 
-    /** A custom range of calendar dates, both included; null when the dates are invalid or outside the limits. */
+    /**
+     * A custom range of calendar dates, both included; null when the dates are invalid, reversed or in the future.
+     * A range longer than MAX_DAYS keeps its end date and starts MAX_DAYS - 1 days before it.
+     */
     public static function custom(mixed $from, mixed $to, ?CarbonImmutable $now = null): ?self
     {
         if (! self::isDate($from) || ! self::isDate($to) || $from > $to || $from < self::EARLIEST) {
@@ -41,9 +51,15 @@ final readonly class Period
         }
         // The furthest-ahead timezones already have tomorrow's date.
         $latest = ($now ?? CarbonImmutable::now('UTC'))->utc()->addDay()->toDateString();
+        if ($to > $latest) {
+            return null;
+        }
         $days = (int) CarbonImmutable::parse($from)->diffInDays(CarbonImmutable::parse($to)) + 1;
+        if ($days > self::MAX_DAYS) {
+            return new self(self::MAX_DAYS, CarbonImmutable::parse($to)->subDays(self::MAX_DAYS - 1)->toDateString(), $to, true, $from);
+        }
 
-        return $to <= $latest && $days <= self::MAX_DAYS ? new self($days, $from, $to) : null;
+        return new self($days, $from, $to);
     }
 
     /** From request input: `from` and `to` make a custom range, otherwise `days`; null for anything invalid. */

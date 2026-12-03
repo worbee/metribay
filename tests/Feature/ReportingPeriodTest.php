@@ -81,10 +81,15 @@ class ReportingPeriodTest extends TestCase
         $this->assertSame(['from' => '2026-10-01', 'to' => '2026-10-31'], $custom->query());
         $this->assertSame('1 Oct – 31 Oct 2026', $custom->label());
         $this->assertNull(Period::fromInput(30, '2026-10-01', '2026-10-15')->calendarMonth());
-        foreach ([['2026-10-31', '2026-10-01'], ['2026-02-30', '2026-03-01'], ['2026-10-01', ''], ['1999-12-31', '2000-01-01'], ['2026-11-01', '2026-11-06'], ['2024-01-01', '2026-01-02'], [['2026-10-01'], '2026-10-02']] as [$from, $to]) {
+        foreach ([['2026-10-31', '2026-10-01'], ['2026-02-30', '2026-03-01'], ['2026-10-01', ''], ['1999-12-31', '2000-01-01'], ['2026-11-01', '2026-11-06'], [['2026-10-01'], '2026-10-02']] as [$from, $to]) {
             $this->assertNull(Period::fromInput(30, $from, $to), json_encode([$from, $to]));
         }
-        $this->assertSame(Period::MAX_DAYS, Period::custom('2024-11-03', '2026-11-03')->days);
+        $full = Period::custom('2024-11-03', '2026-11-03');
+        $this->assertSame([Period::MAX_DAYS, '2024-11-03', false], [$full->days, $full->from, $full->shortened]);
+        // A longer range keeps its end date and starts MAX_DAYS - 1 days before it.
+        $long = Period::fromInput(30, '2024-01-01', '2026-01-02');
+        $this->assertSame([Period::MAX_DAYS, '2024-01-03', '2026-01-02', true], [$long->days, $long->from, $long->to, $long->shortened]);
+        $this->assertNull(Period::fromInput(30, '2024-01-01', '2026-11-06'));
     }
 
     public function test_windows_follow_the_period_and_compare_with_the_days_before(): void
@@ -148,6 +153,12 @@ class ReportingPeriodTest extends TestCase
         $this->assertMatchesRegularExpression('/<\/span>11 Oct – 20 Oct 2026<\/button>/u', $custom);
         $this->get($url.'?from=2026-10-20&to=2026-10-11')->assertStatus(422);
         $this->get($url.'?days=14')->assertStatus(422);
+
+        // Longer than two years: the page opens on the last 731 days and says so, instead of refusing the range.
+        $long = $this->get($url.'?view=search&from=2024-10-04&to=2026-11-02')->assertOk()->assertSee('name="from" value="2024-11-02"', false)
+            ->assertSee('That range was longer than 731 days, so it now starts on 2024-11-02.')->getContent();
+        $this->assertMatchesRegularExpression('/<details class="range-picker"[^>]*\sopen\s*>/', $long);
+        $this->assertStringNotContainsString('That range was longer', $custom);
     }
 
     public function test_overview_uses_the_project_period_links_and_validates_custom_ranges(): void
@@ -163,6 +174,8 @@ class ReportingPeriodTest extends TestCase
             ->assertSee('?from=2026-10-01&amp;to=2026-10-31', false)->getContent();
         $this->assertMatchesRegularExpression('/<summary\s+aria-current="page"\s*>1 Oct – 31 Oct 2026<\/summary>/u', $custom);
         $this->get('/w/periods?from=2026-10-20&to=2026-10-01')->assertStatus(422);
+        $this->get('/w/periods?from=2024-10-04&to=2026-11-02')->assertOk()->assertSee('name="from" value="2024-11-02"', false)
+            ->assertSee('That range was longer than 731 days, so it now starts on 2024-11-02.');
 
         // Group and sorting stay when the period changes.
         Livewire::withQueryParams(['days' => 7])->test(Dashboard::class, ['workspaceId' => $this->workspace->id, 'days' => 7])

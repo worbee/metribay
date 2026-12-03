@@ -849,6 +849,7 @@
     "That is :percent more than in :month (:value).": "Das sind :percent mehr als im :month (:value).",
     "That likely lines up with “:event” on :date: the daily average went from :before in the week before to :after in the week after.": "Das passt wahrscheinlich zu „:event“ am :date: Der Tagesschnitt lag in der Woche davor bei :before und in der Woche danach bei :after.",
     "That project is no longer available.": "Dieses Projekt ist nicht mehr verfügbar.",
+    "That range was longer than :days days, so it now starts on :date.": "Dieser Zeitraum war länger als :days Tage und beginnt jetzt am :date.",
     "The Cloud provider request limit was reached. Scheduled imports will retry automatically.": "Das Anfragelimit der Cloud beim Anbieter wurde erreicht. Geplante Importe werden automatisch wiederholt.",
     "The PrestaShop shop is in maintenance mode or unavailable. Try again later.": "Der PrestaShop-Shop ist im Wartungsmodus oder nicht erreichbar. Versuche es später erneut.",
     "The analytics server receives your IP address to process requests.": "Der Analyseserver erhält deine IP-Adresse, um Anfragen zu verarbeiten.",

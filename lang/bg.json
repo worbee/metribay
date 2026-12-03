@@ -849,6 +849,7 @@
     "That is :percent more than in :month (:value).": "Това е с :percent повече от преди година (:month: :value).",
     "That likely lines up with “:event” on :date: the daily average went from :before in the week before to :after in the week after.": "Вероятно съвпада с „:event“ (:date): средното на ден беше :before седмицата преди и :after седмицата след.",
     "That project is no longer available.": "Този проект вече не е наличен.",
+    "That range was longer than :days days, so it now starts on :date.": "Този период беше по-дълъг от :days дни, затова вече започва на :date.",
     "The Cloud provider request limit was reached. Scheduled imports will retry automatically.": "Достигнат е лимитът на заявки към Cloud доставчика. Планираните импорти ще опитат отново автоматично.",
     "The PrestaShop shop is in maintenance mode or unavailable. Try again later.": "Магазинът в PrestaShop е в режим на поддръжка или е недостъпен. Опитай отново по-късно.",
     "The analytics server receives your IP address to process requests.": "Сървърът за аналитика получава твоя IP адрес за обработка на заявките.",

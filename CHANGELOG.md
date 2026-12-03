@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **A custom range over two years no longer fails.** A range longer than 731 days was refused with a bare 422 error page, although the **Dates…** menu let you pick one. It now keeps its end date and starts 731 days before it, and the **Dates…** menu opens with a note saying where it starts. Reversed or future ranges are still refused (422).
+- One new string in all twelve languages. No migration or configuration change.
+
 ## 1.14.0 — 2026-12-03
 
 - **History to collect, per provider.** The data source field **Collection window (days)** is now **History to collect (days)**, with a hint that says what it does: the whole window is read when collection starts or resumes, or after the number is raised; later collections fetch only recent days (Git, feed and sitemap sources read the whole window every time, and the hint says so). Each provider has its own default and maximum (`ProviderCatalog::historyWindow()`): a new Search Console source collects all 486 days (16 months) Search Console keeps, and its maximum is 486 instead of 366. Other providers keep 180 by default and 366 at most, because GA4 and Matomo would report zeros for days before a property existed and the rest have no verified limit. Bing and UptimeRobot no longer show the field, since it never changed what they collect. Existing data sources keep their window.
