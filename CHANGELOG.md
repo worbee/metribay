@@ -1,12 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.13.0 — 2026-12-03
 
 - **One date filter everywhere.** A workspace's project overview now picks its period the way a project page does: **Yesterday**, **7 days**, **30 days** and **90 days** links and a **Dates…** menu for a custom range, in place of the period menu and its separate **Change dates** form. The chosen group and sorting stay when the period changes. An invalid custom range is refused (422), as on the project page. Both pages share one view (`partials/period-switch`).
 - **New finding: a jump in visits from one channel.** A project's **Overview** now flags a day in the last week whose visits were at least twice the usual day and at least 100 above it, when one channel (for example Direct) brought most of the extra and the other channels did not jump too. That pattern is often bot traffic or a link tagged with the wrong source. The finding names the channel with its usual numbers and links to **Acquisition** for that day. It uses the daily channel visits Google Analytics 4 and Matomo sources have stored since 1.6.0. Rules: docs/PROJECT_PAGE.md.
-- Four new strings and one reworded note ("These checks look for…") in all twelve languages. No migration or configuration change.
 - **A feed between posts is no longer Delayed.** An RSS or Atom source counted as *Delayed* when its newest entry was more than three days old, which is normal for a blog that posts weekly. A feed's health now follows its collection only: it is healthy while collection succeeds and needs attention when collection fails or stops. Other sources keep the three-day rule.
-- Three strings no longer used are removed from the translations. No migration or configuration change.
+- Four new strings and one reworded note ("These checks look for…") in all twelve languages; three unused strings removed. No migration or configuration change.
 
 ## 1.12.1 — 2026-12-02
 
