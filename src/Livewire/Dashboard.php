@@ -59,7 +59,7 @@ class Dashboard extends Component
         request()->attributes->set('metribay.workspace', $workspace);
 
         return app(WorkspaceContext::class)->run($workspace, function () use ($workspace, $period) {
-            $projects = app(DashboardData::class)->projects($period);
+            $projects = app(DashboardData::class)->overview($period);
             // Host-run sources (such as managed SEO tracking) count with each project's own data sources.
             $models = Project::query()->whereIn('id', array_column($projects, 'id'))->get()->keyBy('id');
             foreach ($projects as &$project) {

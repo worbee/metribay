@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **The overview handles long ranges.** A workspace overview over about a year or more could fail with a server error, because it built every daily point of every metric for every project, as the project page does, and ran out of memory. It now reads only the metrics its columns show and keeps their daily values as plain numbers (`DashboardData::overview()`); on the sample portfolio a two-year overview needs about 15 MB instead of over 370 MB. Totals, comparisons, partial flags and statuses are unchanged. Daily rows are read as plain rows rather than models, which also lowers the project page's memory.
+- **Overview sparklines keep at most 60 points.** Over a longer range each point averages the known days it covers; uptime and page speed take the lowest day, so a dip still shows. A stretch with no known day stays a gap, never a zero. Ranges of 60 days or less are drawn as before.
+- No migration, configuration or new string.
+
 ## 1.14.1 — 2026-12-03
 
 - **A custom range over two years no longer fails.** A range longer than 731 days was refused with a bare 422 error page, although the **Dates…** menu let you pick one. It now keeps its end date and starts 731 days before it, and the **Dates…** menu opens with a note saying where it starts. Reversed or future ranges are still refused (422).

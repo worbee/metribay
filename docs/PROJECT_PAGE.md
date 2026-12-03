@@ -134,7 +134,7 @@ Matches the index (`partials/overview-change`): ↗ / ↘ / →, one decimal bel
 
 Large charts also show the previous-period value in words ("468 in the previous 30 days"). No percentage is shown when the previous period is missing or zero (existing rule).
 
-Snapshots (page speed values, open issues, indexed pages, uptime, response time) show a difference in their own unit instead of a percentage: the latest value against the last value of the previous period (`+12` for a score, `−500 ms`, `+0.40 pp` for uptime, `±0` when unchanged; `partials/snapshot-change`). It is coloured by the same polarity from a 5 % relative change. Monitor status has no difference. The overview's uptime column has a sparkline of the lowest daily uptime among a project's monitors, scaled to its own range so small dips show.
+Snapshots (page speed values, open issues, indexed pages, uptime, response time) show a difference in their own unit instead of a percentage: the latest value against the last value of the previous period (`+12` for a score, `−500 ms`, `+0.40 pp` for uptime, `±0` when unchanged; `partials/snapshot-change`). It is coloured by the same polarity from a 5 % relative change. Monitor status has no difference. The overview's uptime column has a sparkline of the lowest daily uptime among a project's monitors, scaled to its own range so small dips show. Over more than 60 days the overview's sparklines keep 60 points (`DashboardData::SPARKLINE_POINTS`): each averages the known days it covers, uptime and page speed take the lowest of them, and a stretch without a known day stays a gap.
 
 ## Page speed
 

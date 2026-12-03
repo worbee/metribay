@@ -17,57 +17,90 @@ class DashboardData
     /** Overview columns in display order, matched by metric capability rather than provider. */
     public const CATEGORIES = ['traffic' => 'visits', 'followers' => 'followers', 'search' => 'clicks', 'development' => 'commits', 'issues' => 'open_issues', 'downloads' => 'downloads', 'release_downloads' => 'release_downloads', 'content' => 'published_items', 'new_urls' => 'new_urls', 'published_urls' => 'published_urls', 'uptime' => 'uptime_24h', 'speed' => 'lab_score'];
 
+    /** Most points an overview sparkline keeps: it is 56 pixels wide, so more would not show. */
+    public const SPARKLINE_POINTS = 60;
+
     /**
+     * Every source with every metric and its daily points, for a project page.
+     *
      * @param  Period|int  $period  A Period, or the number of days that end today.
      * @return list<array<string, mixed>>
      */
     public function projects(Period|int $period = 30, ?int $projectId = null): array
     {
-        $period = $period instanceof Period ? $period : Period::preset($period);
+        return $this->build($period instanceof Period ? $period : Period::preset($period), $projectId, false);
+    }
+
+    /**
+     * The active projects as the overview shows them: each source's status and each project's summary. Only the
+     * metrics the summary reads are loaded, and their daily values stay plain numbers, so a range of two years
+     * fits in memory for a whole portfolio. Totals, comparisons and partial flags are the same as projects() gives.
+     *
+     * @param  Period|int  $period  A Period, or the number of days that end today.
+     * @return list<array<string, mixed>>
+     */
+    public function overview(Period|int $period = 30): array
+    {
+        return $this->build($period instanceof Period ? $period : Period::preset($period), null, true);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function build(Period $period, ?int $projectId, bool $overview): array
+    {
         $days = $period->days;
         $projects = Project::query()->with(['group', 'sources'])->when($projectId, fn ($q) => $q->whereKey($projectId))->when(! $projectId, fn ($q) => $q->where('archived', false))->orderBy('name')->get();
         $ids = $projects->flatMap(fn ($project) => $project->sources->pluck('id'))->all();
+        $wanted = $overview ? self::overviewMetrics() : null;
         $now = CarbonImmutable::now('UTC');
         $start = $period->earliestDate($now);
         $last = $period->latestDate($now);
-        $daily = DailyMetric::query()->whereIn('source_id', $ids)->where('date', '>=', $start)->where('date', '<=', $last)->orderBy('date')->get()->groupBy('source_id');
-        $periods = PeriodMetric::query()->whereIn('source_id', $ids)->where('start_date', '>=', $start)->get()->groupBy('source_id');
+        $daily = $this->dailyRows($ids, $start, $last, $wanted);
+        $periods = PeriodMetric::query()->whereIn('source_id', $ids)->where('start_date', '>=', $start)->when($wanted !== null, fn ($q) => $q->whereIn('metric', $wanted))->get()->groupBy('source_id');
         // A bounded recent window: the last two days can confirm a current incident, and the last 45 keep a last-known result.
         $monitors = DailyMetric::query()->whereIn('source_id', $ids)->where('metric', 'monitor_status')->where('date', '>=', $now->subDays(45)->toDateString())->orderBy('date')->get()->groupBy('source_id');
         $recentMonitorSince = $now->subDays(2)->toDateString();
 
-        return $projects->map(function ($project) use ($period, $days, $now, $daily, $periods, $monitors, $recentMonitorSince) {
-            $sources = $project->sources->map(function ($source) use ($period, $days, $now, $daily, $periods, $monitors, $recentMonitorSince) {
+        return $projects->map(function ($project) use ($period, $days, $now, $daily, $periods, $monitors, $recentMonitorSince, $wanted, $overview) {
+            $sources = $project->sources->map(function ($source) use ($period, $days, $now, $daily, $periods, $monitors, $recentMonitorSince, $wanted, $overview) {
                 [$start, $end] = $period->window($source->reporting_timezone, $now);
                 [$previousStart, $previousEnd] = $period->previousWindow($source->reporting_timezone, $now);
-                $rows = $daily->get($source->id, collect())->groupBy('metric');
+                $dates = [];
+                $previousDates = [];
+                for ($i = 0; $i < $days; $i++) {
+                    $dates[] = $start->addDays($i)->toDateString();
+                    $previousDates[] = $previousStart->addDays($i)->toDateString();
+                }
+                $rows = $daily[$source->id] ?? [];
                 $periodRows = $periods->get($source->id, collect());
                 $metrics = [];
                 $metricKeys = ProviderCatalog::metricKeys($source->kind, $source->config ?? []);
                 foreach ($metricKeys as $key) {
+                    if ($wanted !== null && ! in_array($key, $wanted, true)) {
+                        continue;
+                    }
                     $definition = MetricRegistry::get($key);
-                    $byDate = $rows->get($key, collect())->keyBy(fn (DailyMetric $row): string => $row->date->toDateString());
+                    $byDate = $rows[$key] ?? [];
                     $ratio = $definition->ratio;
-                    $parts = $ratio === null ? [] : [$rows->get($ratio[0], collect())->keyBy(fn (DailyMetric $row): string => $row->date->toDateString()),
-                        $rows->get($ratio[1], collect())->keyBy(fn (DailyMetric $row): string => $row->date->toDateString())];
+                    $parts = $ratio === null ? [] : [$rows[$ratio[0]] ?? [], $rows[$ratio[1]] ?? []];
+                    // The overview reads a context only to compare currencies.
+                    $withContext = ! $overview || $definition->unit === 'currency';
                     $series = [];
                     $previous = [];
-                    for ($i = 0; $i < $days; $i++) {
-                        foreach ([['start' => $start, 'previous' => false], ['start' => $previousStart, 'previous' => true]] as $window) {
-                            $date = $window['start']->addDays($i)->toDateString();
+                    foreach ([[$dates, false], [$previousDates, true]] as [$windowDates, $isPrevious]) {
+                        foreach ($windowDates as $date) {
                             if ($ratio !== null) {
                                 // A ratio exists on a date only when both parts were recorded and something was counted.
-                                $numerator = $parts[0]->get($date);
-                                $denominator = $parts[1]->get($date);
-                                $known = $numerator !== null && $denominator !== null && $denominator->value > 0;
-                                $point = ['date' => $date, 'value' => $known ? $this->ratio((float) $numerator->value, (float) $denominator->value, $ratio[2], $definition->unit) : null,
-                                    'partial' => $known && ($numerator->is_partial || $denominator->is_partial), 'context' => [],
-                                    'parts' => $known ? [(float) $numerator->value, (float) $denominator->value] : null];
+                                $numerator = $parts[0][$date] ?? null;
+                                $denominator = $parts[1][$date] ?? null;
+                                $known = $numerator !== null && $denominator !== null && $denominator['value'] > 0;
+                                $point = ['date' => $date, 'value' => $known ? $this->ratio((float) $numerator['value'], (float) $denominator['value'], $ratio[2], $definition->unit) : null,
+                                    'partial' => $known && ($numerator['partial'] || $denominator['partial']), 'context' => [],
+                                    'parts' => $known ? [(float) $numerator['value'], (float) $denominator['value']] : null];
                             } else {
-                                $row = $byDate->get($date);
-                                $point = ['date' => $date, 'value' => $row?->value, 'partial' => ($row === null ? false : (bool) $row->is_partial), 'context' => $row->context ?? []];
+                                $row = $byDate[$date] ?? null;
+                                $point = ['date' => $date, 'value' => $row['value'] ?? null, 'partial' => $row['partial'] ?? false, 'context' => $withContext && $row !== null ? $this->context($row['context']) : []];
                             }
-                            if ($window['previous']) {
+                            if ($isPrevious) {
                                 $previous[] = $point;
                             } else {
                                 $series[] = $point;
@@ -102,7 +135,13 @@ class DashboardData
                     }
                     // Snapshots compare their latest value with the last one of the previous period, as a difference.
                     $delta = $definition->snapshot && $definition->unit !== 'status' && $prior !== null && $value !== null ? $value - $prior : null;
-                    $metrics[] = ['key' => $key, 'label' => $key === 'key_events' && isset($source->config['event']) ? __($definition->label).' · '.$source->config['event'] : __($definition->label), 'unit' => $definition->unit, 'value' => $value, 'display_value' => $this->format($key, $value), 'previous' => $prior, 'change' => ! $definition->snapshot && $prior !== null && $prior > 0 && $value !== null ? 100 * ($value - $prior) / $prior : null, 'delta' => $delta, 'partial' => $partial, 'series' => $series, 'previous_series' => $previous, 'coverage' => ['known' => $known, 'total' => $days], 'observed_date' => $observedDate, 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString(), 'timezone' => $source->reporting_timezone, 'snapshot' => $definition->snapshot, 'context' => $observedDate ? ($byDate->get($observedDate)->context ?? []) : []];
+                    $metric = ['key' => $key, 'label' => $key === 'key_events' && isset($source->config['event']) ? __($definition->label).' · '.$source->config['event'] : __($definition->label), 'unit' => $definition->unit, 'value' => $value, 'display_value' => $this->format($key, $value), 'previous' => $prior, 'change' => ! $definition->snapshot && $prior !== null && $prior > 0 && $value !== null ? 100 * ($value - $prior) / $prior : null, 'delta' => $delta, 'partial' => $partial, 'series' => $series, 'previous_series' => $previous, 'coverage' => ['known' => $known, 'total' => $days], 'observed_date' => $observedDate, 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString(), 'timezone' => $source->reporting_timezone, 'snapshot' => $definition->snapshot, 'context' => $observedDate && isset($byDate[$observedDate]) ? $this->context($byDate[$observedDate]['context']) : []];
+                    if ($overview) {
+                        // The summary needs only each day's value; dates, flags and the previous period's points stay behind.
+                        $metric['values'] = array_column($series, 'value');
+                        unset($metric['series'], $metric['previous_series']);
+                    }
+                    $metrics[] = $metric;
                 }
                 // Health always looks at today, whatever period is shown.
                 $today = $now->setTimezone($source->reporting_timezone)->startOfDay();
@@ -120,6 +159,89 @@ class DashboardData
 
             return ['id' => $project->id, 'name' => $project->name, 'slug' => $project->slug, 'domain' => $project->domain, 'group' => $project->group?->name, 'archived' => $project->archived, 'sources' => $sources, 'status' => $this->projectStatus($sources), 'summary' => $this->summary($sources, $days)];
         })->all();
+    }
+
+    /**
+     * The metrics the overview summary reads, with the stored parts of any ratio among them.
+     *
+     * @return list<string>
+     */
+    private static function overviewMetrics(): array
+    {
+        $keys = [...array_values(self::CATEGORIES), 'prs_merged', 'monitor_status'];
+        foreach ($keys as $key) {
+            $ratio = MetricRegistry::get($key)->ratio;
+            if ($ratio !== null) {
+                array_push($keys, $ratio[0], $ratio[1]);
+            }
+        }
+
+        return array_values(array_unique($keys));
+    }
+
+    /**
+     * Stored daily values as plain arrays by source, metric and date. Context stays its stored JSON until a point needs it.
+     *
+     * @param  list<int>  $sourceIds
+     * @param  list<string>|null  $metrics  Only these metrics; null for all.
+     * @return array<int, array<string, array<string, array{value: float|null, partial: bool, context: mixed}>>>
+     */
+    private function dailyRows(array $sourceIds, string $start, string $end, ?array $metrics): array
+    {
+        $rows = [];
+        DailyMetric::query()->toBase()->select(['source_id', 'metric', 'date', 'value', 'is_partial', 'context'])
+            ->whereIn('source_id', $sourceIds)->where('date', '>=', $start)->where('date', '<=', $end)
+            ->when($metrics !== null, fn ($query) => $query->whereIn('metric', $metrics))
+            ->orderBy('date')->cursor()
+            ->each(function (object $row) use (&$rows): void {
+                $rows[(int) $row->source_id][$row->metric][substr((string) $row->date, 0, 10)] = ['value' => $row->value === null ? null : (float) $row->value, 'partial' => (bool) $row->is_partial, 'context' => $row->context];
+            });
+
+        return $rows;
+    }
+
+    /** @return array<string, mixed> */
+    private function context(mixed $stored): array
+    {
+        if (is_string($stored)) {
+            $stored = json_decode($stored, true);
+        }
+
+        return is_array($stored) ? $stored : [];
+    }
+
+    /**
+     * Each day's value of a metric, from projects() or overview().
+     *
+     * @param  array<string, mixed>  $metric
+     * @return list<float|null>
+     */
+    private function values(array $metric): array
+    {
+        return $metric['values'] ?? array_column($metric['series'], 'value');
+    }
+
+    /**
+     * At most SPARKLINE_POINTS points for a sparkline. Each averages the known days it covers, or takes the lowest of
+     * them for a line that shows the lowest value. A stretch without any known day stays a gap, never a zero.
+     *
+     * @param  list<float|null>  $series
+     * @return list<float|null>
+     */
+    private function sparkline(array $series, bool $lowest = false): array
+    {
+        $count = count($series);
+        if ($count <= self::SPARKLINE_POINTS) {
+            return $series;
+        }
+        $points = [];
+        for ($bucket = 0; $bucket < self::SPARKLINE_POINTS; $bucket++) {
+            $from = intdiv($bucket * $count, self::SPARKLINE_POINTS);
+            $known = array_filter(array_slice($series, $from, intdiv(($bucket + 1) * $count, self::SPARKLINE_POINTS) - $from), fn (?float $value): bool => $value !== null);
+            $points[] = $known ? (float) ($lowest ? min($known) : array_sum($known) / count($known)) : null;
+        }
+
+        return $points;
     }
 
     /**
@@ -155,14 +277,15 @@ class DashboardData
     {
         $metrics = array_map(fn (array $source): array => $this->metric($source, 'lab_score'), $sources);
         $values = array_values(array_filter(array_column($metrics, 'value'), fn ($value) => $value !== null));
+        $daily = array_map(fn (array $metric): array => $this->values($metric), $metrics);
         $series = [];
         for ($i = 0; $i < $days; $i++) {
-            $points = array_values(array_filter(array_map(fn (array $metric) => $metric['series'][$i]['value'] ?? null, $metrics), fn ($value) => $value !== null));
-            $series[] = count($points) === count($metrics) ? min($points) : null;
+            $points = array_values(array_filter(array_map(fn (array $values) => $values[$i] ?? null, $daily), fn ($value) => $value !== null));
+            $series[] = count($points) === count($metrics) ? (float) min($points) : null;
         }
 
         return ['key' => 'lab_score', 'unit' => 'score', 'value' => $values ? min($values) : null, 'previous' => null, 'change' => null,
-            'partial' => count($values) !== count($metrics), 'series' => $series,
+            'partial' => count($values) !== count($metrics), 'series' => $this->sparkline($series, true),
             'parts' => array_map(fn (array $source): array => ['label' => $source['label'].' · '.__(($source['page_speed']['strategy'] ?? 'mobile') === 'desktop' ? 'Desktop' : 'Mobile'), 'value' => $this->metric($source, 'lab_score')['display_value']], $sources)];
     }
 
@@ -188,15 +311,16 @@ class DashboardData
         $snapshot = MetricRegistry::get($key)->snapshot;
         $value = $reported ? (float) array_sum(array_column($reported, 'value')) : null;
         $previous = $reported && ! in_array(null, array_column($reported, 'previous'), true) ? (float) array_sum(array_column($reported, 'previous')) : null;
+        $daily = array_map(fn (array $metric): array => $this->values($metric), $metrics);
         $series = [];
         for ($i = 0; $i < $days; $i++) {
-            $day = array_filter(array_map(fn (array $metric): ?float => $metric['series'][$i]['value'] ?? null, $metrics), fn (?float $point): bool => $point !== null);
+            $day = array_filter(array_map(fn (array $values): ?float => $values[$i] ?? null, $daily), fn (?float $point): bool => $point !== null);
             // A snapshot total needs an observation from every source on that date.
             // Otherwise it would suggest an artificial rise/fall as sources report.
             $series[] = $day && (! $snapshot || count($day) === count($metrics)) ? (float) array_sum($day) : null;
         }
 
-        return ['key' => $key, 'unit' => MetricRegistry::get($key)->unit, 'value' => $value, 'previous' => $previous, 'change' => ! $snapshot && $value !== null && $previous !== null && $previous > 0 ? 100 * ($value - $previous) / $previous : null, 'partial' => in_array(true, array_column($metrics, 'partial'), true), 'series' => $series, 'parts' => $parts];
+        return ['key' => $key, 'unit' => MetricRegistry::get($key)->unit, 'value' => $value, 'previous' => $previous, 'change' => ! $snapshot && $value !== null && $previous !== null && $previous > 0 ? 100 * ($value - $previous) / $previous : null, 'partial' => in_array(true, array_column($metrics, 'partial'), true), 'series' => $this->sparkline($series), 'parts' => $parts];
     }
 
     /**
@@ -213,13 +337,14 @@ class DashboardData
         $parts = array_map(fn (array $source): array => ['label' => $source['label'], 'value' => $this->metric($source, 'monitor_status')['display_value'] ?? '—'], $sources);
         // The lowest daily uptime among the monitors, on dates when every one of them reported.
         $metrics = array_values(array_filter(array_map(fn (array $source): ?array => $this->metric($source, 'uptime_24h'), $active)));
+        $daily = array_map(fn (array $metric): array => $this->values($metric), $metrics);
         $series = [];
-        foreach ($metrics ? array_keys($metrics[0]['series']) : [] as $i) {
-            $points = array_values(array_filter(array_map(fn (array $metric) => $metric['series'][$i]['value'] ?? null, $metrics), fn ($value) => $value !== null));
-            $series[] = $points && count($points) === count($metrics) ? min($points) : null;
+        foreach ($daily ? array_keys($daily[0]) : [] as $i) {
+            $points = array_values(array_filter(array_map(fn (array $values) => $values[$i] ?? null, $daily), fn ($value) => $value !== null));
+            $series[] = $points && count($points) === count($metrics) ? (float) min($points) : null;
         }
 
-        return ['key' => 'uptime_24h', 'unit' => 'percent', 'value' => $uptimes ? min($uptimes) : null, 'up' => $up, 'down' => $down, 'total' => count($active), 'state' => $down ? 'down' : ($active && $up === count($active) ? 'up' : 'unknown'), 'parts' => $parts, 'series' => $series];
+        return ['key' => 'uptime_24h', 'unit' => 'percent', 'value' => $uptimes ? min($uptimes) : null, 'up' => $up, 'down' => $down, 'total' => count($active), 'state' => $down ? 'down' : ($active && $up === count($active) ? 'up' : 'unknown'), 'parts' => $parts, 'series' => $this->sparkline($series, true)];
     }
 
     /** @param list<array{label: string, kind: string, enabled: bool, status: string, metrics: list<array<string, mixed>>}> $sources */

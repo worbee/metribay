@@ -8,10 +8,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Livewire\Livewire;
 use Metribay\Core\Connectors\CollectionResult;
 use Metribay\Core\Livewire\Dashboard;
+use Metribay\Core\Metrics\Period;
 use Metribay\Core\Models\Project;
 use Metribay\Core\Models\Source;
 use Metribay\Core\Models\Workspace;
 use Metribay\Core\Services\DashboardData;
+use Metribay\Core\Services\DemoData;
 use Metribay\Core\Services\MetricStore;
 use Metribay\Core\Services\WorkspaceContext;
 use Tests\TestCase;
@@ -86,6 +88,67 @@ class OverviewTest extends TestCase
         $this->assertNull($projects['Quiet']['summary']['traffic']['change']);
         $this->assertSame([], $projects['Empty']['summary']);
         $this->assertSame('empty', $projects['Empty']['status']);
+    }
+
+    public function test_overview_gives_the_same_summary_with_only_the_values_it_reads(): void
+    {
+        $this->fixtures();
+        foreach ([1, 7, 30] as $days) {
+            $full = $this->scoped(fn () => app(DashboardData::class)->projects($days));
+            $overview = $this->scoped(fn () => app(DashboardData::class)->overview($days));
+            $this->assertSame(array_column($full, 'summary'), array_column($overview, 'summary'));
+            $this->assertSame(array_column($full, 'status'), array_column($overview, 'status'));
+            $this->assertSame(array_map(fn (array $project): array => array_column($project['sources'], 'status'), $full), array_map(fn (array $project): array => array_column($project['sources'], 'status'), $overview));
+        }
+        $website = collect($overview)->firstWhere('name', 'Busy')['sources'][0];
+        // Visitors are never in the summary, and no metric keeps its dated points.
+        $this->assertSame(['visits'], array_column($website['metrics'], 'key'));
+        $this->assertArrayNotHasKey('series', $website['metrics'][0]);
+        $this->assertArrayNotHasKey('previous_series', $website['metrics'][0]);
+        $this->assertCount(30, $website['metrics'][0]['values']);
+    }
+
+    public function test_long_range_sparklines_fit_the_cell_and_keep_gaps(): void
+    {
+        $this->scoped(function () {
+            $project = Project::create(['name' => 'Long', 'slug' => 'long']);
+            $this->source($project, 'umami', 'Website', [...array_map(fn (int $ago): array => ['visits', $ago, 1.0], range(1, 30)), ...array_map(fn (int $ago): array => ['visits', $ago, 10.0], range(100, 120))]);
+            $this->source($project, 'uptimerobot', 'Production', [['monitor_status', 0, 2.0], ['uptime_24h', 1, 90.0], ['uptime_24h', 2, 100.0], ['uptime_24h', 3, 99.0]]);
+        });
+        $now = CarbonImmutable::now('UTC');
+        // 180 days: three days per point, the newest day last.
+        $period = Period::custom($now->subDays(180)->toDateString(), $now->subDay()->toDateString());
+        $summary = $this->scoped(fn () => app(DashboardData::class)->overview($period))[0]['summary'];
+
+        $this->assertSame(240.0, $summary['traffic']['value']);
+        $traffic = $summary['traffic']['series'];
+        $this->assertCount(DashboardData::SPARKLINE_POINTS, $traffic);
+        $this->assertNull($traffic[0]);
+        $this->assertSame(array_fill(20, 7, 10.0), array_slice($traffic, 20, 7, true));
+        $this->assertSame(array_fill(27, 23, null), array_slice($traffic, 27, 23, true));
+        $this->assertSame(array_fill(50, 10, 1.0), array_slice($traffic, 50, 10, true));
+        // Uptime keeps the lowest day of each stretch, so a dip still shows.
+        $this->assertCount(DashboardData::SPARKLINE_POINTS, $summary['uptime']['series']);
+        $this->assertSame(90.0, $summary['uptime']['series'][59]);
+        $this->assertSame($summary, $this->scoped(fn () => app(DashboardData::class)->projects($period))[0]['summary']);
+    }
+
+    public function test_a_two_year_overview_of_the_sample_portfolio_stays_small(): void
+    {
+        // A short history keeps the test quick; the cost came from the length of the range, not the number of rows.
+        app(DemoData::class)->populate($this->workspace, days: 100);
+        $now = CarbonImmutable::now('UTC');
+        $period = Period::custom($now->subDays(Period::MAX_DAYS)->toDateString(), $now->subDay()->toDateString());
+        gc_collect_cycles();
+        memory_reset_peak_usage();
+        $before = memory_get_usage();
+        $projects = $this->scoped(fn () => app(DashboardData::class)->overview($period));
+        // About 6 MB; building every daily point for the whole portfolio took over 180 MB here.
+        $this->assertLessThan(32 * 1024 * 1024, memory_get_peak_usage() - $before);
+        $this->assertCount(7, $projects);
+        $this->assertNotNull(collect($projects)->firstWhere('slug', 'sample-switchback-journal')['summary']['traffic']['value']);
+
+        $this->actingAs($this->owner)->get('/w/overview?from='.$period->from.'&to='.$period->to)->assertOk()->assertSee('class="sparkline"', false);
     }
 
     public function test_overview_lists_projects_as_compact_rows_with_attention_first(): void
