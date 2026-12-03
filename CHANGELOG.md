@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.14.1 — 2026-12-03
 
 - **A custom range over two years no longer fails.** A range longer than 731 days was refused with a bare 422 error page, although the **Dates…** menu let you pick one. It now keeps its end date and starts 731 days before it, and the **Dates…** menu opens with a note saying where it starts. Reversed or future ranges are still refused (422).
 - One new string in all twelve languages. No migration or configuration change.
