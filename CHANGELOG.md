@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **One date filter everywhere.** A workspace's project overview now picks its period the way a project page does: **Yesterday**, **7 days**, **30 days** and **90 days** links and a **Dates…** menu for a custom range, in place of the period menu and its separate **Change dates** form. The chosen group and sorting stay when the period changes. An invalid custom range is refused (422), as on the project page. Both pages share one view (`partials/period-switch`).
+- **A feed between posts is no longer Delayed.** An RSS or Atom source counted as *Delayed* when its newest entry was more than three days old, which is normal for a blog that posts weekly. A feed's health now follows its collection only: it is healthy while collection succeeds and needs attention when collection fails or stops. Other sources keep the three-day rule.
 - Three strings no longer used are removed from the translations. No migration or configuration change.
 
 ## 1.12.1 — 2026-12-02

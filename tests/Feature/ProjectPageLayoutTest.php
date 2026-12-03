@@ -12,6 +12,7 @@ use Metribay\Core\Models\Project;
 use Metribay\Core\Models\SearchQueryMonth;
 use Metribay\Core\Models\Source;
 use Metribay\Core\Models\Workspace;
+use Metribay\Core\Services\DashboardData;
 use Metribay\Core\Services\MetricStore;
 use Metribay\Core\Services\WorkspaceContext;
 use Tests\TestCase;
@@ -89,6 +90,26 @@ class ProjectPageLayoutTest extends TestCase
             ->assertSee('id="source-attention-'.$failed->id.'"', false)
             ->assertSee('href="#source-attention-'.$delayed->id.'">1 delayed</a>', false)
             ->assertSee('id="source-attention-'.$delayed->id.'"', false);
+    }
+
+    public function test_a_feed_between_posts_is_not_delayed_but_other_sources_and_overdue_feeds_are(): void
+    {
+        $this->freezeTime();
+        $now = CarbonImmutable::now('UTC');
+        $feed = $this->source('feed', 'Weekly blog', ['published_items' => 1.0]);
+        $search = $this->source('bing', 'Late search', ['clicks' => 1.0]);
+        $stalled = $this->source('feed', 'Stalled feed', ['published_items' => 1.0]);
+        $this->scoped(function () use ($feed, $search, $stalled, $now): void {
+            foreach ([$feed, $search, $stalled] as $source) {
+                $source->forceFill(['latest_data_date' => $now->subDays(6)->toDateString()])->save();
+            }
+            $stalled->forceFill(['last_success_at' => $now->subHours(9)])->save();
+        });
+
+        $statuses = collect($this->scoped(fn () => app(DashboardData::class)->projects(7))[0]['sources'])->pluck('status', 'id');
+        $this->assertSame('healthy', $statuses[$feed->id]);
+        $this->assertSame('delayed', $statuses[$search->id]);
+        $this->assertSame('failed', $statuses[$stalled->id]);
     }
 
     public function test_expired_google_access_points_to_reconnecting_the_account(): void

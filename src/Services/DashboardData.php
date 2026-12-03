@@ -106,7 +106,7 @@ class DashboardData
                 }
                 // Health always looks at today, whatever period is shown.
                 $today = $now->setTimezone($source->reporting_timezone)->startOfDay();
-                $status = ! $source->enabled ? 'disabled' : ($source->consecutive_failures > 0 ? 'failed' : (! $source->last_success_at ? 'pending' : ($this->overdue($source, $now) ? 'failed' : (($source->latest_data_date && $source->latest_data_date < $today->subDays(3)->toDateString()) ? 'delayed' : 'healthy'))));
+                $status = ! $source->enabled ? 'disabled' : ($source->consecutive_failures > 0 ? 'failed' : (! $source->last_success_at ? 'pending' : ($this->overdue($source, $now) ? 'failed' : ($this->delayed($source, $today) ? 'delayed' : 'healthy'))));
                 // The current monitor status, also when the period lies in the past. Only a recent observation counts.
                 $monitorRows = $monitors->get($source->id, collect());
                 $recentMonitor = $monitorRows->last(fn (DailyMetric $row): bool => $row->date->toDateString() >= $recentMonitorSince);
@@ -317,6 +317,20 @@ class DashboardData
      * Whether the last successful collection is older than the source's schedule allows.
      * With collection switched off (the demo) nothing refreshes a source, so its age alone is not a fault.
      */
+    /**
+     * Data older than three days means the provider is behind. A feed is different: its newest
+     * entry is simply the last post, and a blog that posts weekly is not late. A successful recent
+     * collection is all a feed can show, and overdue() already covers that.
+     */
+    private function delayed(Source $source, CarbonImmutable $today): bool
+    {
+        if ($source->kind === 'feed') {
+            return false;
+        }
+
+        return $source->latest_data_date && $source->latest_data_date < $today->subDays(3)->toDateString();
+    }
+
     private function overdue(Source $source, CarbonImmutable $now): bool
     {
         if (! config('metribay.collection.enabled', true)) {
