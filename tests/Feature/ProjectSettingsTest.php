@@ -4,11 +4,15 @@ namespace Metribay\Core\Tests\Feature;
 
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
+use Metribay\Core\Jobs\CollectSource;
 use Metribay\Core\Models\Connection;
 use Metribay\Core\Models\DailyMetric;
 use Metribay\Core\Models\Project;
 use Metribay\Core\Models\Source;
 use Metribay\Core\Models\Workspace;
+use Metribay\Core\Services\ProviderCatalog;
 use Metribay\Core\Services\WorkspaceContext;
 use Tests\TestCase;
 
@@ -109,5 +113,63 @@ class ProjectSettingsTest extends TestCase
         $this->actingAs($this->owner)->delete('/w/settings/connections/'.$token->id)
             ->assertSessionHas('status', 'Connected account removed. Its saved credentials were deleted.');
         $this->assertDatabaseHas('sources', ['id' => $source->id, 'connection_id' => null, 'enabled' => true]);
+    }
+
+    public function test_history_windows_follow_each_provider(): void
+    {
+        $this->assertSame(['default' => 486, 'max' => 486], ProviderCatalog::historyWindow('gsc'));
+        $this->assertSame(['default' => 180, 'max' => 366], ProviderCatalog::historyWindow('umami'));
+        $this->assertNull(ProviderCatalog::historyWindow('bing'));
+        $this->assertNull(ProviderCatalog::historyWindow('uptimerobot'));
+        $this->assertTrue(ProviderCatalog::readsWholeWindow('github'));
+        $this->assertFalse(ProviderCatalog::readsWholeWindow('gsc'));
+        $this->assertSame(486, ProviderCatalog::source('gsc', ['site_url' => 'sc-domain:example.com'], 'America/Los_Angeles')['days']);
+        $this->assertSame(180, ProviderCatalog::source('umami', ['website_id' => '11111111-1111-4111-8111-111111111111'], 'UTC')['days']);
+        $this->assertSame(30, ProviderCatalog::historyDays('wporg', ['slug' => 'example', 'limit' => 30]));
+        $this->assertSame(180, ProviderCatalog::historyDays('umami', []));
+        foreach ([['gsc', ['site_url' => 'sc-domain:example.com', 'days' => 487], 'America/Los_Angeles'], ['umami', ['website_id' => '11111111-1111-4111-8111-111111111111', 'days' => 367], 'UTC']] as [$kind, $config, $timezone]) {
+            try {
+                ProviderCatalog::source($kind, $config, $timezone);
+                $this->fail("{$kind} accepted a window beyond its maximum.");
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('days', $exception->errors());
+            }
+        }
+    }
+
+    public function test_raising_the_history_window_collects_it_once_and_lowering_it_does_not(): void
+    {
+        Queue::fake();
+        $account = $this->connection('Team Umami');
+        $project = $this->scoped(fn () => Project::create(['name' => 'Example', 'slug' => 'example']));
+        $source = $this->scoped(fn () => Source::create(['project_id' => $project->id, 'kind' => 'umami', 'label' => 'Website', 'connection_id' => $account->id, 'identity_hash' => str_repeat('f', 64), 'config' => ['website_id' => '11111111-1111-4111-8111-111111111111', 'days' => 30], 'reporting_timezone' => 'UTC']));
+        $this->actingAs($this->owner)->get('/w/settings/projects/'.$project->id.'/settings')->assertOk()->assertSee('History to collect (days)')
+            ->assertSee('max="366"', false)->assertSee('Later collections fetch only recent days. Up to 366 days.');
+
+        $this->patch('/w/settings/sources/'.$source->id, ['version' => 1, 'label' => 'Website', 'days' => 367, 'enabled' => 1])->assertSessionHasErrors(['days' => 'This provider allows at most 366 days of history.']);
+        $this->patch('/w/settings/sources/'.$source->id, ['version' => 1, 'label' => 'Website', 'days' => 90, 'enabled' => 1])->assertSessionHasNoErrors()
+            ->assertSessionHas('status', 'Data source updated. Its history from the last 90 days is being collected.');
+        Queue::assertPushed(CollectSource::class, fn (CollectSource $job): bool => $job->sourceId === $source->id && $job->full);
+        $this->assertSame(90, $source->fresh()->config['days']);
+
+        Queue::fake();
+        $this->patch('/w/settings/sources/'.$source->id, ['version' => 2, 'label' => 'Website', 'days' => 60, 'enabled' => 1])->assertSessionHas('status', 'Data source updated. Existing history is retained.');
+        Queue::assertNothingPushed();
+
+        // A paused source collects nothing when its window grows, but resuming it reads the whole window once.
+        $this->patch('/w/settings/sources/'.$source->id, ['version' => 3, 'label' => 'Website', 'days' => 120, 'enabled' => 0])->assertSessionHas('status', 'Data source updated. Existing history is retained.');
+        Queue::assertNothingPushed();
+        $this->patch('/w/settings/sources/'.$source->id, ['version' => 4, 'label' => 'Website', 'days' => 120, 'enabled' => 1])->assertSessionHasNoErrors();
+        Queue::assertPushed(CollectSource::class, fn (CollectSource $job): bool => $job->sourceId === $source->id && $job->full);
+    }
+
+    public function test_search_console_offers_its_sixteen_months_and_bing_has_no_window(): void
+    {
+        $project = $this->scoped(fn () => Project::create(['name' => 'Example', 'slug' => 'example']));
+        $this->scoped(fn () => Source::create(['project_id' => $project->id, 'kind' => 'gsc', 'label' => 'Search', 'identity_hash' => str_repeat('g', 64), 'config' => ['site_url' => 'sc-domain:example.com', 'days' => 180], 'reporting_timezone' => 'America/Los_Angeles', 'enabled' => false]));
+        $this->scoped(fn () => Source::create(['project_id' => $project->id, 'kind' => 'bing', 'label' => 'Bing', 'identity_hash' => str_repeat('h', 64), 'config' => ['site_url' => 'https://example.com/', 'days' => 180], 'reporting_timezone' => 'UTC', 'enabled' => false]));
+        $page = $this->actingAs($this->owner)->get('/w/settings/projects/'.$project->id.'/settings')->assertOk();
+        $page->assertSee('max="486"', false)->assertSee('value="180"', false)->assertSee('Up to 486 days.');
+        $this->assertSame(1, substr_count($page->getContent(), 'History to collect (days)'));
     }
 }

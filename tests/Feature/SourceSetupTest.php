@@ -278,7 +278,7 @@ class SourceSetupTest extends TestCase
             $this->get('/w/setup/sources/new')->assertOk()->assertSee($label)->assertDontSee('Connected account')->assertDontSee('Find available items');
             $this->post('/w/setup/sources/setup', ['action' => 'manual', 'resource_id' => 'not an account', 'timezone' => 'UTC'])->assertSessionHasErrors('resource_id');
             $this->post('/w/setup/sources/setup', ['action' => 'manual', 'resource_id' => $input, 'timezone' => 'UTC'])->assertSessionHasNoErrors();
-            $this->get('/w/setup/sources/new')->assertOk()->assertSee($stored)->assertSee('reports only the current follower count')->assertDontSee('History window (days)');
+            $this->get('/w/setup/sources/new')->assertOk()->assertSee($stored)->assertSee('reports only the current follower count')->assertDontSee('History to collect (days)');
             $this->post('/w/setup/sources/setup', ['action' => 'finish', 'days' => 180])->assertSessionHasNoErrors();
             app(WorkspaceContext::class)->run($workspace, function () use ($kind, $stored): void {
                 $source = Source::query()->where('kind', $kind)->firstOrFail();

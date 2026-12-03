@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Metribay\Core\Connectors\AbstractConnector;
 use Metribay\Core\Connectors\ConnectorRegistry;
 use Metribay\Core\Connectors\DeploymentAccess;
 use Metribay\Core\Connectors\GitHubRepositoryUnavailable;
@@ -161,7 +162,7 @@ class SettingsController
     public function sourceUpdate(Request $request): RedirectResponse
     {
         $this->authorize($request);
-        $values = $request->validate(['label' => ['required', 'string', 'max:120'], 'days' => ['nullable', 'integer', 'min:1', 'max:366'], 'enabled' => ['nullable', 'boolean'], 'connection_id' => ['nullable', 'integer'], 'environments' => ['nullable', 'string', 'max:3000'], 'convert_to_events' => ['sometimes', 'boolean']]);
+        $values = $request->validate(['label' => ['required', 'string', 'max:120'], 'days' => ['nullable', 'integer', 'min:1', 'max:'.AbstractConnector::MAX_WINDOW_DAYS], 'enabled' => ['nullable', 'boolean'], 'connection_id' => ['nullable', 'integer'], 'environments' => ['nullable', 'string', 'max:3000'], 'convert_to_events' => ['sometimes', 'boolean']]);
         $changed = DB::transaction(function () use ($request, $values): array {
             $source = Source::query()->lockForUpdate()->whereKey($request->route('source'))->firstOrFail();
             $this->version($request, $source);
@@ -184,9 +185,16 @@ class SettingsController
                 throw ValidationException::withMessages(['connection_id' => __('Choose a connected account before enabling collection.')]);
             }
             $config = $source->config;
-            if (isset($values['days']) && ! in_array($source->kind, ['uptimerobot', 'pagespeed', 'github_releases', 'bluesky', 'mastodon'], true)) {
+            $history = ProviderCatalog::historyWindow($source->kind);
+            $previousDays = ProviderCatalog::historyDays($source->kind, $config);
+            if (isset($values['days']) && $history !== null) {
+                if ($values['days'] > $history['max']) {
+                    throw ValidationException::withMessages(['days' => __('This provider allows at most :max days of history.', ['max' => $history['max']])]);
+                }
                 $config[$source->kind === 'wporg' ? 'limit' : 'days'] = (int) $values['days'];
             }
+            $grown = $previousDays !== null && ProviderCatalog::historyDays($source->kind, $config) > $previousDays;
+            $wasEnabled = $source->enabled;
             $eventsChanged = null;
             if (ProviderCatalog::convertsValuesToEvents($source->kind) && $request->exists('convert_to_events')) {
                 $imports = $request->boolean('convert_to_events');
@@ -213,10 +221,12 @@ class SettingsController
             }
             $source->fill(['connection_id' => $connectionId, 'label' => $values['label'], 'enabled' => $request->has('enabled') ? $request->boolean('enabled') : $source->enabled, 'config' => $config, 'version' => $source->version + 1])->save();
 
-            return ['source' => $source, 'environments' => $environmentsChanged, 'events' => $eventsChanged];
+            return ['source' => $source, 'environments' => $environmentsChanged, 'events' => $eventsChanged, 'grown' => $grown, 'resumed' => ! $wasEnabled && $source->enabled];
         });
         $source = $changed['source'];
-        if (($changed['environments'] || $changed['events'] === 'on') && $source->enabled && ! $source->project->archived) {
+        // A longer window or resumed collection reads the whole window once; routine collections only read recent days.
+        $collects = $source->enabled && ! $source->project->archived;
+        if (($changed['environments'] || $changed['events'] === 'on' || $changed['grown'] || $changed['resumed']) && $collects) {
             CollectSource::dispatch(app(WorkspaceContext::class)->id(), $source->id, true);
         }
         if ($changed['environments']) {
@@ -227,6 +237,10 @@ class SettingsController
         }
         if ($changed['events'] === 'on') {
             return back()->with('status', __('Data source updated. Events are being imported again.'));
+        }
+
+        if ($changed['grown'] && $collects) {
+            return back()->with('status', __('Data source updated. Its history from the last :days days is being collected.', ['days' => ProviderCatalog::historyDays($source->kind, $source->config)]));
         }
 
         return back()->with('status', __('Data source updated. Existing history is retained.'));

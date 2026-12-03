@@ -107,8 +107,9 @@ class ProviderCatalog
         }
         $window = $kind === 'wporg' ? 'limit' : 'days';
         if (in_array($window, $provider['config'], true)) {
-            $input[$window] = $input[$window] ?? 180;
-            $rules[$window] = ['required', 'integer', 'min:1', 'max:366'];
+            $history = self::historyWindow($kind) ?? ['default' => self::HISTORY_DEFAULT, 'max' => self::HISTORY_MAX];
+            $input[$window] = $input[$window] ?? $history['default'];
+            $rules[$window] = ['required', 'integer', 'min:1', 'max:'.$history['max']];
         }
         if (self::convertsValuesToEvents($kind)) {
             $rules['convert_to_events'] = ['sometimes', 'boolean'];
@@ -297,6 +298,59 @@ class ProviderCatalog
 
     /** Upper bound on GitHub deployment environments per data source. */
     public const MAX_ENVIRONMENTS = 10;
+
+    /** Days of history a new data source collects when its provider sets no limit of its own (see historyWindow()). */
+    public const HISTORY_DEFAULT = 180;
+
+    /** The longest history window a data source may ask for when its provider sets no limit of its own. */
+    public const HISTORY_MAX = 366;
+
+    /**
+     * History windows that differ from the defaults, as [default, max] days. Search Console keeps 16 months, so a new
+     * data source collects all of it. The others keep 366 days: GA4 and Matomo report zeros for days before a property
+     * existed, Git and feed sources read their whole window on every collection, and the rest have no verified limit.
+     */
+    private const HISTORY_WINDOWS = ['gsc' => [486, 486]];
+
+    /** Providers whose collections read their whole window every time: Git history can be rewritten, feeds and sitemaps are snapshots. */
+    private const WHOLE_WINDOW_EVERY_COLLECTION = ['github', 'azure_devops', 'feed', 'sitemap'];
+
+    /** Providers whose window does not change what they send: snapshots, follower counts, and Bing, which always sends all it keeps. */
+    private const NO_HISTORY_WINDOW = ['pagespeed', 'github_releases', 'bluesky', 'mastodon', 'uptimerobot', 'bing'];
+
+    /**
+     * How much history a data source collects. The first collection, and any backfill after the window grows, reads the
+     * whole window; later collections read only new days. Null when the window does not apply to the provider.
+     *
+     * @return array{default: int, max: int}|null
+     */
+    public static function historyWindow(string $kind): ?array
+    {
+        if (in_array($kind, self::NO_HISTORY_WINDOW, true) || ! isset(self::all()[$kind])) {
+            return null;
+        }
+        [$default, $max] = self::HISTORY_WINDOWS[$kind] ?? [self::HISTORY_DEFAULT, self::HISTORY_MAX];
+
+        return ['default' => $default, 'max' => $max];
+    }
+
+    /** Whether every collection reads the whole window rather than only recent days. */
+    public static function readsWholeWindow(string $kind): bool
+    {
+        return in_array($kind, self::WHOLE_WINDOW_EVERY_COLLECTION, true);
+    }
+
+    /**
+     * The window a data source currently collects, in days, or null when the window does not apply.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    public static function historyDays(string $kind, array $config): ?int
+    {
+        $history = self::historyWindow($kind);
+
+        return $history === null ? null : (int) ($config[$kind === 'wporg' ? 'limit' : 'days'] ?? $history['default']);
+    }
 
     /** Providers that report their top search queries. */
     public const QUERY_PROVIDERS = ['gsc', 'bing'];

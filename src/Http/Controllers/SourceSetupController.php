@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Metribay\Core\Connectors\AbstractConnector;
 use Metribay\Core\Connectors\ConnectorException;
 use Metribay\Core\Connectors\ConnectorRegistry;
 use Metribay\Core\Connectors\ContentUrl;
@@ -413,13 +414,13 @@ class SourceSetupController
                     // Listed PrestaShop shops do not report their timezone; the person adding the source enters it.
                     $draft['resource']['timezone'] = $request->validate(['timezone' => ['required', 'timezone']])['timezone'];
                 }
-                $values = $request->validate(['label' => ['nullable', 'string', 'max:120'], 'days' => ['required', 'integer', 'min:1', 'max:366'], 'environments' => ['nullable', 'string', 'max:3000'], 'convert_to_events' => ['sometimes', 'boolean'],
+                $values = $request->validate(['label' => ['nullable', 'string', 'max:120'], 'days' => ['required', 'integer', 'min:1', 'max:'.(ProviderCatalog::historyWindow($kind)['max'] ?? AbstractConnector::MAX_WINDOW_DAYS)], 'environments' => ['nullable', 'string', 'max:3000'], 'convert_to_events' => ['sometimes', 'boolean'],
                     'track' => [Rule::requiredIf($kind === 'posthog'), 'nullable', 'in:usage,event'], 'event' => ['nullable', 'required_if:track,event', 'string', 'max:500']]);
                 $field = ProjectResources::field($kind);
                 $event = $kind === 'posthog' && ($values['track'] ?? null) === 'event' ? ['event' => (string) $values['event']] : [];
                 $environments = ProviderCatalog::hasDeploymentEnvironments($kind) ? ProviderCatalog::environments((string) ($values['environments'] ?? '')) : [];
                 $preference = $request->exists('convert_to_events') && ProviderCatalog::convertsValuesToEvents($kind) ? ['convert_to_events' => $request->boolean('convert_to_events')] : [];
-                $config = ProviderCatalog::source($kind, [$field => $draft['resource']['id']] + ($kind === 'pagespeed' ? ['strategy' => $draft['resource']['strategy']] : []) + (in_array($kind, ['uptimerobot', 'pagespeed', 'github_releases', 'bluesky', 'mastodon'], true) ? [] : [($kind === 'wporg' ? 'limit' : 'days') => $values['days']]) + ($environments !== [] ? ['environments' => $environments] : []) + $preference + $event, $draft['resource']['timezone']);
+                $config = ProviderCatalog::source($kind, [$field => $draft['resource']['id']] + ($kind === 'pagespeed' ? ['strategy' => $draft['resource']['strategy']] : []) + (ProviderCatalog::historyWindow($kind) === null ? [] : [($kind === 'wporg' ? 'limit' : 'days') => $values['days']]) + ($environments !== [] ? ['environments' => $environments] : []) + $preference + $event, $draft['resource']['timezone']);
                 if (! ProviderCatalog::requiresConnection($kind) && ! ProviderCatalog::connectionOptional($kind)) {
                     if ($kind === 'pagespeed' && ! app(PageSpeedCredentials::class)->available()) {
                         throw ValidationException::withMessages(['resource' => __('Page speed is temporarily unavailable. Please try again later.')]);

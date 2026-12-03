@@ -84,8 +84,8 @@ class ConfigurationTest extends TestCase
         $this->actingAs($this->owner)->post('/w/config/sources', ['project_id' => (string) $project->id, 'kind' => 'wporg', 'label' => 'Downloads', 'reporting_timezone' => 'UTC', 'config' => ['slug' => 'example', 'limit' => '14']])->assertRedirect()->assertSessionHasNoErrors();
         $source = $this->scoped(fn () => Source::first());
         $this->assertSame(14, $source->config['limit']);
-        $this->patch('/w/config/sources/'.$source->id, ['label' => 'Downloads', 'days' => '30', 'version' => '1'])->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertSame(30, $this->scoped(fn () => $source->fresh()->config['limit']));
+        $this->patch('/w/config/sources/'.$source->id, ['label' => 'Downloads', 'days' => '7', 'version' => '1'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(7, $this->scoped(fn () => $source->fresh()->config['limit']));
         $this->app->instance(SafeHttpClient::class, new SafeHttpClient(fn () => ['93.184.216.34']));
         Http::preventStrayRequests();
         Http::fake(fn ($request) => Http::response(str_contains($request->url(), '/info/') ? ['slug' => 'example'] : [now()->subDay()->toDateString() => 5]));

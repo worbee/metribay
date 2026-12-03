@@ -112,11 +112,14 @@ abstract class AbstractConnector implements Connector
         }
     }
 
+    /** The longest collection window any connector accepts; providers set lower limits in ProviderCatalog::historyWindow(). */
+    public const MAX_WINDOW_DAYS = 3660;
+
     /** @return array{CarbonImmutable, CarbonImmutable} */
     protected function window(SourceConfiguration $source, CarbonImmutable $now, int $minimumDays = 1, int $defaultDays = 90): array
     {
         $days = $source->config['days'] ?? $defaultDays;
-        if (! is_int($days) || $days < 1 || $days > 3660) {
+        if (! is_int($days) || $days < 1 || $days > self::MAX_WINDOW_DAYS) {
             throw new ConnectorException('days must be an integer between 1 and 3660.');
         }
         try {
