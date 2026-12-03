@@ -23,7 +23,7 @@ Vite and Chart.js versions are locked in `package-lock.json`. Chart.js provides 
 - `layouts/app` and `layouts/auth` share branding, themes, errors, flash messages, scripts, and styles.
 - Fortify supplies login, reset, registration (cloud), email verification, password confirmation, and two-factor challenge endpoints.
 - Account MFA secrets and recovery codes are only rendered after recent password confirmation.
-- `components/overview` is the view for the PHP Livewire dashboard component. Date and group filters update server state; project-name filtering runs locally.
+- `components/overview` is the view for the PHP Livewire dashboard component. The reporting period uses the same links and range form as the project page (`partials/period-switch`); the group filter and sorting update server state; project-name filtering runs locally.
 - `components/project-charts` is a separate Livewire component for the project's source charts. Both components refresh stored data hourly through `hourly-refresh.js`, catch up when an overdue tab becomes visible, and keep event forms outside the chart refresh. Chart canvases, legend choices and expanded daily-value tables survive Livewire updates.
 - Projects with a domain show a lazy-loaded 20px favicon from the app's scoped project-favicon route. Icons are fetched on the server and cached for seven days; missing icons use a neutral fallback and are retried after one day. The browser never contacts project websites for these icons.
 - The overview offers Add project; each project page offers Add data source and Project settings. Project detail contains data source health, daily charts with event markers, comparison controls and event create/edit/delete forms.

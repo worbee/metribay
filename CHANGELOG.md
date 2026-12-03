@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **One date filter everywhere.** A workspace's project overview now picks its period the way a project page does: **Yesterday**, **7 days**, **30 days** and **90 days** links and a **Dates…** menu for a custom range, in place of the period menu and its separate **Change dates** form. The chosen group and sorting stay when the period changes. An invalid custom range is refused (422), as on the project page. Both pages share one view (`partials/period-switch`).
+- Three strings no longer used are removed from the translations. No migration or configuration change.
+
 ## 1.12.1 — 2026-12-02
 
 - **Every project group folds.** Conversions and sections added by a host (such as Cloud's SEO) now stay folded when clicked; before, the next redraw opened them again because only a fixed list of groups was remembered. A group's title now folds and unfolds it too, next to the chevron.

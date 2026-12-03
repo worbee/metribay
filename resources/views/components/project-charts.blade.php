@@ -14,8 +14,6 @@
     $domainUrl = $domainUrl && filter_var($domainUrl, FILTER_VALIDATE_URL) && in_array(parse_url($domainUrl, PHP_URL_SCHEME), ['http', 'https'], true) ? $domainUrl : null;
     // The events page lists 7, 30 or 90 days.
     $eventsUrl = route('metribay.events.index', ['workspace'=>$workspace->slug,'project'=>$project->id,'days'=>$period->isPreset() ? $days : ($days <= 7 ? 7 : ($days <= 30 ? 30 : 90))]);
-    [$rangeFrom, $rangeTo] = array_map(fn ($date) => $date->toDateString(), $period->window('UTC', \Carbon\CarbonImmutable::now('UTC')));
-    $rangeMax = \Carbon\CarbonImmutable::now('UTC')->addDay()->toDateString();
     $summaryLabels = ['traffic'=>__('Visits'),'followers'=>__('Followers'),'search'=>__('Search clicks'),'development'=>__('Commits · PRs'),'issues'=>__('Open issues'),'downloads'=>__('Downloads'),'release_downloads'=>__('Release downloads'),'content'=>__('Items published'),'new_urls'=>__('New URLs detected'),'published_urls'=>__('Published URLs'),'uptime'=>__('Uptime · 24h'),'speed'=>__('Page speed · lowest')];
     $providerNames = ['ga4'=>'Google Analytics','gsc'=>'Google Search Console','bing'=>'Bing Webmaster','umami'=>'Umami Analytics','plausible'=>'Plausible','matomo'=>'Matomo','github'=>'GitHub','github_releases'=>'GitHub releases','feed'=>'RSS / Atom','sitemap'=>'Sitemap','azure_devops'=>'Azure DevOps','wporg'=>'WordPress.org','uptimerobot'=>'UptimeRobot','pagespeed'=>'PageSpeed Insights','paddle'=>'Paddle Billing','bluesky'=>'Bluesky','mastodon'=>'Mastodon','posthog'=>'PostHog','prestashop'=>'PrestaShop'];
     $projectView = $projectView ?? 'metrics';
@@ -51,19 +49,7 @@
     <div class="project-actions">
         <a class="text-link" href="{{ route('metribay.projects.report', $routeParams) }}">{{ __('Monthly report') }}</a>
         @include('metribay::partials/project-view-switch')
-        <nav class="period-switch" aria-label="{{ __('Reporting period') }}"><a href="{{ $periodUrl(['days' => 1]) }}" @if($period->isYesterday()) aria-current="page" @endif>{{ __('Yesterday') }}</a>@foreach(\Metribay\Core\Metrics\Period::PRESETS as $option)<a href="{{ $periodUrl(['days' => $option]) }}" @if($period->isPreset() && $days === $option) aria-current="page" @endif>{{ __(':days days', ['days' => $option]) }}</a>@endforeach
-            <details class="range-picker" wire:ignore.self><summary @if($period->isCustom()) aria-current="page" @endif>{{ $period->isCustom() ? $period->label() : __('Dates…') }}</summary>
-                <form class="range-form" method="GET" action="{{ route('metribay.projects.show', $routeParams) }}" aria-label="{{ __('Custom range') }}">
-                    @foreach($viewQuery as $name => $value)<input type="hidden" name="{{ $name }}" value="{{ $value }}">@endforeach
-                    @if($queryMonth)<input type="hidden" name="queries" value="{{ $queryMonth }}">@endif
-                    @if($queryCompare)<input type="hidden" name="compare" value="{{ $queryCompare }}">@endif
-                    <label><span>{{ __('From') }}</span><input type="date" name="from" value="{{ $rangeFrom }}" min="{{ \Metribay\Core\Metrics\Period::EARLIEST }}" max="{{ $rangeMax }}" required></label>
-                    <label><span>{{ __('To') }}</span><input type="date" name="to" value="{{ $rangeTo }}" min="{{ \Metribay\Core\Metrics\Period::EARLIEST }}" max="{{ $rangeMax }}" required></label>
-                    <button class="button button-secondary button-small" type="submit">{{ __('Apply') }}</button>
-                    <p class="field-hint">{{ __('Up to :days days. The same number of days before is the comparison.', ['days' => \Metribay\Core\Metrics\Period::MAX_DAYS]) }}</p>
-                </form>
-            </details>
-        </nav>
+        @include('metribay::partials/period-switch', ['rangeAction' => route('metribay.projects.show', $routeParams), 'rangeHidden' => $viewQuery + $archive])
         <a class="button button-secondary" href="{{ $eventsUrl }}" title="{{ trans_choice('{0} No events: :period|{1} :count event: :period|[2,*] :count events: :period', $eventCount, ['count' => $eventCount, 'period' => $period->label()]) }}">{{ __('Events') }} <span class="button-count">{{ \Illuminate\Support\Number::format($eventCount, locale: app()->getLocale()) }}</span></a>
         @if($canEdit ?? false)<button type="button" class="button button-secondary" data-dialog-open="new-event">@include('metribay::partials/icon',['name'=>'plus']) {{ __('Add event') }}</button>@endif
         @if(($canEdit ?? false) && !$project->archived)<a class="button button-secondary" href="{{ route('metribay.sources.create',['workspace'=>$workspace->slug,'project'=>$project->id]) }}">@include('metribay::partials/icon',['name'=>'plus']) {{ __('Add data source') }}</a>@endif

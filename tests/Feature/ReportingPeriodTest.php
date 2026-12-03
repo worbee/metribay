@@ -150,19 +150,24 @@ class ReportingPeriodTest extends TestCase
         $this->get($url.'?days=14')->assertStatus(422);
     }
 
-    public function test_overview_offers_yesterday_and_validates_custom_ranges(): void
+    public function test_overview_uses_the_project_period_links_and_validates_custom_ranges(): void
     {
         $this->source('umami', 'Website', [['visits', '2026-11-02', 12.0], ['visits', '2026-10-15', 5.0]]);
         $this->actingAs($this->owner);
-        $component = Livewire::test(Dashboard::class, ['workspaceId' => $this->workspace->id])
-            ->call('choosePeriod', '1')->assertSet('days', 1)->assertSee('Projects with their headline metrics: Yesterday')
-            ->call('choosePeriod', 'custom')->assertSet('editingRange', true)->assertSet('draftFrom', '2026-11-02')->assertSet('draftTo', '2026-11-02')
-            ->set('draftFrom', '2026-10-20')->set('draftTo', '2026-10-01')->call('applyRange')->assertHasErrors('range')->assertSet('from', '')
-            ->set('draftFrom', '2026-10-01')->set('draftTo', '2026-10-31')->call('applyRange')->assertHasNoErrors()
-            ->assertSet('from', '2026-10-01')->assertSet('to', '2026-10-31')->assertSee('1 Oct – 31 Oct 2026')
-            ->assertSee('?from=2026-10-01&amp;to=2026-10-31', false);
-        $component->call('choosePeriod', '7')->assertSet('from', '')->assertSet('days', 7);
-        $this->get('/w/periods?from=2026-10-01&to=2026-10-31')->assertOk()->assertSee('Change dates');
+        $html = $this->get('/w/periods?days=1')->assertOk()->assertSee('Projects with their headline metrics: Yesterday')
+            ->assertSee('href="'.e(url('/w/periods?days=7')).'"', false)->assertSee('name="from" value="2026-11-02"', false)->getContent();
+        $this->assertMatchesRegularExpression('/days=1"\s+aria-current="page"\s*>Yesterday</', $html);
+        $this->assertStringNotContainsString('<select class="period-select"', $html);
+
+        $custom = $this->get('/w/periods?from=2026-10-01&to=2026-10-31')->assertOk()->assertSee('name="to" value="2026-10-31"', false)
+            ->assertSee('?from=2026-10-01&amp;to=2026-10-31', false)->getContent();
+        $this->assertMatchesRegularExpression('/<summary\s+aria-current="page"\s*>1 Oct – 31 Oct 2026<\/summary>/u', $custom);
+        $this->get('/w/periods?from=2026-10-20&to=2026-10-01')->assertStatus(422);
+
+        // Group and sorting stay when the period changes.
+        Livewire::withQueryParams(['days' => 7])->test(Dashboard::class, ['workspaceId' => $this->workspace->id, 'days' => 7])
+            ->call('sortBy', 'traffic')->assertSee(e(url('/w/periods?days=30&sort=traffic&dir=desc')), false)
+            ->assertSee('<input type="hidden" name="sort" value="traffic">', false);
     }
 
     public function test_overview_uptime_has_a_sparkline_of_the_lowest_daily_uptime(): void

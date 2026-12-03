@@ -2,7 +2,6 @@
 
 namespace Metribay\Core\Livewire;
 
-use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -32,13 +31,6 @@ class Dashboard extends Component
     #[Url(except: '')]
     public string $to = '';
 
-    /** Custom range being edited before Apply. */
-    public bool $editingRange = false;
-
-    public string $draftFrom = '';
-
-    public string $draftTo = '';
-
     #[Url(as: 'group')]
     public string $selectedGroup = '';
 
@@ -55,40 +47,6 @@ class Dashboard extends Component
         }
         $this->direction = $this->sort === $column ? ($this->direction === 'asc' ? 'desc' : 'asc') : (in_array($column, ['name', 'speed'], true) ? 'asc' : 'desc');
         $this->sort = $column;
-    }
-
-    /** A choice of the period menu: a number of days, or "custom" to edit a range. */
-    public function choosePeriod(string $choice): void
-    {
-        if ($choice === 'custom') {
-            $period = Period::fromInput($this->days, $this->from, $this->to) ?? Period::preset(30);
-            [$from, $to] = $period->window('UTC', CarbonImmutable::now('UTC'));
-            $this->draftFrom = $from->toDateString();
-            $this->draftTo = $to->toDateString();
-            $this->editingRange = true;
-
-            return;
-        }
-        if (Period::fromInput($choice) !== null) {
-            $this->days = (int) $choice;
-            $this->from = $this->to = '';
-            $this->editingRange = false;
-            $this->resetErrorBag();
-        }
-    }
-
-    public function applyRange(): void
-    {
-        $period = Period::custom($this->draftFrom, $this->draftTo);
-        if ($period === null) {
-            $this->addError('range', __('Choose a start date on or before the end date, up to :days days, ending no later than today.', ['days' => Period::MAX_DAYS]));
-
-            return;
-        }
-        $this->from = (string) $period->from;
-        $this->to = (string) $period->to;
-        $this->editingRange = false;
-        $this->resetErrorBag();
     }
 
     public function render(): View
@@ -115,7 +73,7 @@ class Dashboard extends Component
             unset($project);
             $projects = $this->sorted($projects);
 
-            return view('metribay::components.overview', ['workspace' => $workspace, 'projects' => $projects, 'groups' => ProjectGroup::query()->orderBy('name')->pluck('name')->all(), 'days' => $period->days, 'period' => $period, 'selectedGroup' => $this->selectedGroup, 'sort' => $this->sort, 'direction' => $this->direction, 'now' => CarbonImmutable::now('UTC')]);
+            return view('metribay::components.overview', ['workspace' => $workspace, 'projects' => $projects, 'groups' => ProjectGroup::query()->orderBy('name')->pluck('name')->all(), 'days' => $period->days, 'period' => $period, 'selectedGroup' => $this->selectedGroup, 'sort' => $this->sort, 'direction' => $this->direction]);
         });
     }
 
