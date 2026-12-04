@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+## 1.15.0 — 2026-12-04
+
+- Branded error pages in all app languages guide users back to the app. Server errors show a copyable reference when a request reached the app.
+- The standalone app includes an `X-Request-Id` response header and the same `request_id` in Laravel log context. Set `METRIBAY_SUPPORT_EMAIL` to add the error report link.
+
 ## 1.14.2 — 2026-12-04
 
 - **The overview handles long ranges.** A workspace overview over about a year or more could fail with a server error, because it built every daily point of every metric for every project, as the project page does, and ran out of memory. It now reads only the metrics its columns show and keeps their daily values as plain numbers (`DashboardData::overview()`); on the sample portfolio a two-year overview needs about 15 MB instead of over 370 MB. Totals, comparisons, partial flags and statuses are unchanged. Daily rows are read as plain rows rather than models, which also lowers the project page's memory.

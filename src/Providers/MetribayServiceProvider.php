@@ -8,10 +8,12 @@ use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\View\View as BladeView;
 use Laravel\Fortify\Fortify;
 use Laravel\Passkeys\Actions\StorePasskey;
 use Laravel\Passkeys\Contracts\PasskeyRegistrationResponse;
@@ -34,6 +36,7 @@ use Metribay\Core\Http\Middleware\DemoMode;
 use Metribay\Core\Http\Middleware\DiscardAbandonedSetup;
 use Metribay\Core\Http\Middleware\SetLocale;
 use Metribay\Core\Http\Middleware\UseWorkspace;
+use Metribay\Core\Http\Responses\ErrorPage;
 use Metribay\Core\Livewire\Dashboard;
 use Metribay\Core\Livewire\ProjectCharts;
 use Metribay\Core\Services\NoManagedSources;
@@ -69,6 +72,10 @@ class MetribayServiceProvider extends ServiceProvider
     {
         $this->loadMigrationsFrom(__DIR__.'/../../database/migrations');
         $this->loadViewsFrom(__DIR__.'/../../resources/views', 'metribay');
+        Config::push('view.paths', __DIR__.'/../../resources/views');
+        View::composer(['errors::403', 'errors::404', 'errors::419', 'errors::429', 'errors::500', 'errors::503', 'errors::5xx'], function (BladeView $view): void {
+            $view->with(app(ErrorPage::class)->details(request(), $view->getData()['exception'] ?? null));
+        });
         $this->loadJsonTranslationsFrom(__DIR__.'/../../lang');
         // Framework validation, auth and password messages are unnamespaced, so add them as a shared path.
         $this->callAfterResolving('translation.loader', fn ($loader) => $loader->addPath(__DIR__.'/../../lang'));
@@ -123,6 +130,10 @@ class MetribayServiceProvider extends ServiceProvider
             $view->with('navigationWorkspace', $navigationWorkspace);
         });
         View::composer('metribay::*', function ($view): void {
+            if ($view->getData()['errorPage'] ?? false) {
+                return;
+            }
+
             $workspace = request()->attributes->get('metribay.workspace');
             $user = request()->user();
             $access = app(WorkspaceAccess::class);

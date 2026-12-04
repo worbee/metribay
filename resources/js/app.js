@@ -628,6 +628,25 @@ function initialize() {
 }
 
 document.addEventListener('click', event => {
+    const copy = event.target.closest('[data-copy-error-reference]');
+    if (copy) {
+        const code = document.getElementById('error-reference');
+        const status = document.querySelector('[data-copy-error-status]');
+        Promise.resolve().then(() => navigator.clipboard.writeText(code.textContent)).then(() => {
+            copy.textContent = copy.dataset.copied;
+            status.textContent = copy.dataset.copied;
+        }).catch(() => {
+            const selection = window.getSelection();
+            if (selection) {
+                const range = document.createRange();
+                range.selectNodeContents(code);
+                selection.removeAllRanges();
+                selection.addRange(range);
+            }
+            status.textContent = copy.dataset.copyFailed;
+            status.classList.remove('sr-only');
+        });
+    }
     const opener = event.target.closest('[data-dialog-open]');
     if (opener) document.getElementById(opener.dataset.dialogOpen)?.showModal();
     const closer = event.target.closest('[data-dialog-close]');

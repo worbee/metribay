@@ -9,6 +9,8 @@ use Metribay\Core\Services\Locales;
 /** Uses the signed-in user's language, then the guest's choice, then the browser's preference. */
 class SetLocale
 {
+    public const ATTRIBUTE = 'metribay.locale';
+
     public function handle(Request $request, Closure $next): mixed
     {
         // A guest arriving with ?lang= (such as from the marketing site) chooses that language for the session.
@@ -17,7 +19,9 @@ class SetLocale
         if ((! $request->user() || DemoMode::enabled()) && $request->hasSession() && Locales::supported($requested)) {
             $request->session()->put(Locales::SESSION_KEY, $requested);
         }
-        app()->setLocale(Locales::forRequest($request));
+        $locale = Locales::forRequest($request);
+        $request->attributes->set(self::ATTRIBUTE, $locale);
+        app()->setLocale($locale);
 
         return $next($request);
     }

@@ -22,6 +22,7 @@ return [
     'google' => ['enabled' => true, 'client_id' => env('METRIBAY_GOOGLE_CLIENT_ID'), 'client_secret' => env('METRIBAY_GOOGLE_CLIENT_SECRET'), 'redirect_uri' => env('METRIBAY_GOOGLE_REDIRECT_URI')],
     'security' => ['form_action_hosts' => []],
     // Interface languages offered in the language selector. English is the fallback for missing strings.
+    'support_email' => env('METRIBAY_SUPPORT_EMAIL'),
     'locales' => [
         'en' => 'English',
         'bg' => 'Български',

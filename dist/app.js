@@ -8974,41 +8974,55 @@ function dp() {
 	}), up(), document.querySelector("[data-validation-errors]")?.focus(), document.querySelectorAll("[data-provider-form]").forEach((e) => cp(e)), sp();
 }
 document.addEventListener("click", (e) => {
-	let t = e.target.closest("[data-dialog-open]");
-	t && document.getElementById(t.dataset.dialogOpen)?.showModal();
-	let n = e.target.closest("[data-dialog-close]");
-	if (n && n.closest("dialog")?.close(), e.target.closest("[data-theme-cycle]")) {
+	let t = e.target.closest("[data-copy-error-reference]");
+	if (t) {
+		let e = document.getElementById("error-reference"), n = document.querySelector("[data-copy-error-status]");
+		Promise.resolve().then(() => navigator.clipboard.writeText(e.textContent)).then(() => {
+			t.textContent = t.dataset.copied, n.textContent = t.dataset.copied;
+		}).catch(() => {
+			let r = window.getSelection();
+			if (r) {
+				let t = document.createRange();
+				t.selectNodeContents(e), r.removeAllRanges(), r.addRange(t);
+			}
+			n.textContent = t.dataset.copyFailed, n.classList.remove("sr-only");
+		});
+	}
+	let n = e.target.closest("[data-dialog-open]");
+	n && document.getElementById(n.dataset.dialogOpen)?.showModal();
+	let r = e.target.closest("[data-dialog-close]");
+	if (r && r.closest("dialog")?.close(), e.target.closest("[data-theme-cycle]")) {
 		let e = Lf();
 		Rf(e === "system" ? jf.dataset.theme === "light" ? "dark" : "light" : {
 			light: "dark",
 			dark: "system"
 		}[e], !0);
 	}
-	let r = e.target.closest("[data-chart-toggle]");
-	if (r) {
-		let e = Number(r.dataset.chartToggle), t = r.getAttribute("aria-pressed") === "false";
-		r.setAttribute("aria-pressed", String(t)), r.closest("[data-chart-group]")?.querySelectorAll("canvas[data-metric-chart]").forEach((n) => {
+	let i = e.target.closest("[data-chart-toggle]");
+	if (i) {
+		let e = Number(i.dataset.chartToggle), t = i.getAttribute("aria-pressed") === "false";
+		i.setAttribute("aria-pressed", String(t)), i.closest("[data-chart-group]")?.querySelectorAll("canvas[data-metric-chart]").forEach((n) => {
 			let r = nl.getChart(n);
 			r?.data.datasets[e] && (r.setDatasetVisibility(e, t), r.update("none"));
 		});
 	}
-	let i = e.target.closest("[data-query-block]"), a = e.target.closest("[data-query-view]"), o = e.target.closest("[data-query-source]"), s = e.target.closest("[data-query-more]");
-	if (i && a && ip(i, (e) => {
-		e.view = a.dataset.queryView;
-	}), i && o && ip(i, (e) => {
-		e.source = o.dataset.querySource;
-	}), i && s) {
-		let e = s.closest("[data-query-panel]");
-		ip(i, (t) => {
+	let a = e.target.closest("[data-query-block]"), o = e.target.closest("[data-query-view]"), s = e.target.closest("[data-query-source]"), c = e.target.closest("[data-query-more]");
+	if (a && o && ip(a, (e) => {
+		e.view = o.dataset.queryView;
+	}), a && s && ip(a, (e) => {
+		e.source = s.dataset.querySource;
+	}), a && c) {
+		let e = c.closest("[data-query-panel]");
+		ip(a, (t) => {
 			t.expanded = t.expanded.includes(e.id) ? t.expanded.filter((t) => t !== e.id) : [...t.expanded, e.id];
-		}), s.getAttribute("aria-expanded") === "false" && s.scrollIntoView({ block: "nearest" });
+		}), c.getAttribute("aria-expanded") === "false" && c.scrollIntoView({ block: "nearest" });
 	}
-	let c = e.target.closest("[data-row-href]");
-	c && !e.target.closest("a, button, input, select, label") && !window.getSelection()?.toString() && (e.metaKey || e.ctrlKey ? window.open(c.dataset.rowHref, "_blank", "noopener") : window.location.assign(c.dataset.rowHref));
-	let l = e.target.closest("[data-two-factor-toggle]");
-	if (l) {
-		let e = l.closest("form"), t = e.querySelector("[data-recovery-field]"), n = e.querySelector("[data-authenticator-field]"), r = t.hidden;
-		t.hidden = !r, n.hidden = r, t.querySelector("input").disabled = !r, n.querySelector("input").disabled = r, t.querySelector("input").required = r, n.querySelector("input").required = !r, l.textContent = Q(r ? "Use an authenticator code" : "Use a recovery code"), (r ? t : n).querySelector("input").focus();
+	let l = e.target.closest("[data-row-href]");
+	l && !e.target.closest("a, button, input, select, label") && !window.getSelection()?.toString() && (e.metaKey || e.ctrlKey ? window.open(l.dataset.rowHref, "_blank", "noopener") : window.location.assign(l.dataset.rowHref));
+	let u = e.target.closest("[data-two-factor-toggle]");
+	if (u) {
+		let e = u.closest("form"), t = e.querySelector("[data-recovery-field]"), n = e.querySelector("[data-authenticator-field]"), r = t.hidden;
+		t.hidden = !r, n.hidden = r, t.querySelector("input").disabled = !r, n.querySelector("input").disabled = r, t.querySelector("input").required = r, n.querySelector("input").required = !r, u.textContent = Q(r ? "Use an authenticator code" : "Use a recovery code"), (r ? t : n).querySelector("input").focus();
 	}
 	document.querySelectorAll(".account-menu[open], .range-picker[open], .view-menu[open]").forEach((t) => {
 		t.contains(e.target) || (t.open = !1);

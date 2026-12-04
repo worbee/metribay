@@ -101,6 +101,8 @@ In production, run the worker under systemd or Supervisor, serve `standalone/pub
 
 The full guide is at [metribay.com/docs/self-hosting](https://metribay.com/docs/self-hosting/). Operations notes, backups and the `APP_KEY` warning: [docs/OPERATIONS.md](docs/OPERATIONS.md).
 
+If a server error page shows an error reference, search for it as `request_id` in your Laravel logs. Set `METRIBAY_SUPPORT_EMAIL` to let users open an email draft to that address from the error page.
+
 ## Usage statistics
 
 Off by default. Nothing is sent and nobody is asked. If you want to help me improve Metribay, set `METRIBAY_ANALYTICS_ENABLED=true`: the app then asks each user, and sends anonymous usage statistics only after they agree. No names, emails, project data or URLs. What's sent and where: [docs/USAGE_ANALYTICS.md](docs/USAGE_ANALYTICS.md).

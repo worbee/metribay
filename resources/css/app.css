@@ -802,6 +802,15 @@
     .auth-alternative { text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 25px; }
     .auth-alternative > a { margin-left: 3px; }
     .auth-footer { padding: 24px 36px; display: flex; justify-content: space-between; gap: 20px; color: var(--text-muted); font-size: 11px; }
+    .error-footer { align-items: center; }
+    .error-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .auth-main .error-actions .button { min-height: 43px; margin: 0; white-space: normal; }
+    .error-support { border-top: 1px solid var(--border); margin-top: 26px; padding-top: 20px; }
+    .error-reference-label { color: var(--text-secondary); font-size: 12px; font-weight: 600; margin-bottom: 7px; }
+    .error-reference { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 5px 5px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-soft); }
+    .error-reference code { min-width: 0; overflow-wrap: anywhere; color: var(--text); font: 12px/1.5 var(--mono); }
+    .error-reference button { flex: none; white-space: normal; }
+    .error-report { gap: 6px; margin-top: 12px; min-height: 34px; font-size: 12px; }
     [data-density='compact'] .overview-table tbody > tr > * { height: 38px; }
     @keyframes appear { from { opacity: .4; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes menu-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
@@ -955,6 +964,12 @@
         .auth-footer { padding: 20px; font-size: 10px; gap: 14px; }
         .app-footer { font-size: 10px; }
         .recovery-codes { grid-template-columns: minmax(0,1fr); }
+    }
+    @media (max-width: 440px) {
+        .error-footer { display: grid; grid-template-columns: 1fr auto; }
+        .error-footer > span { grid-column: 1 / -1; }
+        .error-footer .language-form { justify-self: start; }
+        .error-reference button { min-height: 44px; }
     }
     @media (prefers-reduced-motion: reduce) {
         *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
