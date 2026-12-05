@@ -3,7 +3,7 @@
 @layer reset {
     *, *::before, *::after { box-sizing: border-box; }
     * { margin: 0; }
-    html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+    html { -webkit-text-size-adjust: 100%; }
     body { min-height: 100svh; }
     img, svg, canvas { display: block; max-width: 100%; }
     input, button, textarea, select { font: inherit; }
@@ -145,7 +145,7 @@
     .account-menu { position: relative; }
     .user-avatar { width: 34px; height: 34px; border-radius: 50%; background: var(--text); color: var(--page); font-size: 12px; list-style: none; }
     .user-avatar::-webkit-details-marker { display: none; }
-    .menu-popover { position: absolute; right: 0; top: calc(100% + 12px); z-index: 40; width: min(280px, calc(100vw - 36px)); max-height: calc(100dvh - 78px); overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); background: var(--surface); padding: 6px; animation: menu-in 100ms ease-out; }
+    .menu-popover { position: absolute; right: 0; top: calc(100% + 12px); z-index: 40; width: min(280px, calc(100vw - 36px)); max-height: calc(100dvh - 78px); overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); background: var(--surface); padding: 6px; }
     .menu-identity { display: flex; flex-direction: column; padding: 10px 12px 12px; border-bottom: 1px solid var(--border); margin-bottom: 5px; }
     .menu-identity span { color: var(--text-muted); overflow-wrap: anywhere; font-size: 12px; margin-top: 2px; }
     .menu-popover a, .menu-popover form button { display: flex; gap: 10px; align-items: center; width: 100%; padding: 10px 12px; text-align: left; border-radius: 4px; font-size: 13px; }
@@ -160,7 +160,7 @@
     .app-footer a { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
     .app-footer .icon { width: 13px; height: 13px; }
     .eyebrow, .auth-kicker { display: block; color: var(--text-muted); text-transform: uppercase; font-size: 10px; letter-spacing: .12em; font-weight: 600; margin-bottom: 9px; }
-    .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 30px; animation: appear 180ms ease-out; }
+    .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 30px; }
     .heading-dot { color: var(--accent); }
     .page-description { color: var(--text-muted); font-size: 13px; margin-top: 9px; }
     .heading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: none; }
@@ -380,7 +380,7 @@
     .status-pending .status-dot, .status-disabled .status-dot { background: var(--text-muted); opacity: .6; }
     .status-disabled { opacity: .75; }
     /* Project page: compact header, summary row and metric groups (docs/PROJECT_PAGE.md). */
-    .project-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; min-width: 0; padding-bottom: 18px; border-bottom: 1px solid var(--border); animation: appear 180ms ease-out; }
+    .project-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 24px; min-width: 0; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
     .project-head .breadcrumb { margin-bottom: 10px; }
     .project-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
     .project-title h1 { font-size: 26px; letter-spacing: -.04em; line-height: 1.2; }
@@ -941,8 +941,6 @@
     .error-reference button { flex: none; white-space: normal; }
     .error-report { gap: 6px; margin-top: 12px; min-height: 34px; font-size: 12px; }
     [data-density='compact'] .overview-table tbody > tr > * { height: 38px; }
-    @keyframes appear { from { opacity: .4; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-    @keyframes menu-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes dialog-in { from { opacity: .5; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
     @keyframes spin { to { transform: rotate(360deg); } }
 }
