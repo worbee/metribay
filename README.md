@@ -10,9 +10,9 @@ This is the self-hosted edition. It's free and open source under Apache-2.0. One
 
 ## What it does
 
-**The overview is one row per project.** Visits, followers, search clicks, commits and pull requests, open issues, downloads, release downloads and uptime, with a trend line and the change against the previous period. Projects that need attention come first.
+**The project index shows every project at once.** A few projects open as cards with their metrics, recent findings, traffic sources and top pages; more open as a table with a total row. Visits, followers, search clicks, commits and pull requests, open issues, downloads, release downloads and uptime come with a calm trend line that marks only unusual days, and the change against the previous period. Editors arrange the index for the whole workspace. [Project index details](docs/PROJECT_INDEX.md)
 
-**Each project gets its own page.** Open **Overview** for recent uptime incidents and drops in Google Search Console clicks. **All metrics** is the default: fold chart groups and inspect daily values. **Product**, **Search**, **Development and Issues** and **Revenue** open those groups when the project has them, and a **Custom view** can save a mix of groups in this browser. Top search queries show what people clicked, where you rank and where you're close. [Project page details](docs/PROJECT_PAGE.md)
+**Each project gets its own page.** Open **Overview** for recent uptime incidents and drops in Google Search Console clicks. **All metrics** is the default: fold chart groups and inspect daily values. **Product**, **Search**, **Development and Issues** and **Revenue** open those groups when the project has them, and a **Custom view** can save a mix of groups for everyone on the project. Sources that report the same metric share one chart with a pill per source, and editors can **Customise** the page's order and chart sizes. Top search queries show what people clicked, where you rank and where you're close. [Project page details](docs/PROJECT_PAGE.md)
 
 ![A project page with visits compared to the previous period and markers for events](docs/screenshots/project-tallybird.webp)
 

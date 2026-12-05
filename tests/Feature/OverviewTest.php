@@ -5,9 +5,7 @@ namespace Metribay\Core\Tests\Feature;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Livewire\Livewire;
 use Metribay\Core\Connectors\CollectionResult;
-use Metribay\Core\Livewire\Dashboard;
 use Metribay\Core\Metrics\Period;
 use Metribay\Core\Models\Project;
 use Metribay\Core\Models\Source;
@@ -15,6 +13,7 @@ use Metribay\Core\Models\Workspace;
 use Metribay\Core\Services\DashboardData;
 use Metribay\Core\Services\DemoData;
 use Metribay\Core\Services\MetricStore;
+use Metribay\Core\Services\UserPreferences;
 use Metribay\Core\Services\WorkspaceContext;
 use Tests\TestCase;
 
@@ -151,27 +150,23 @@ class OverviewTest extends TestCase
         $this->actingAs($this->owner)->get('/w/overview?from='.$period->from.'&to='.$period->to)->assertOk()->assertSee('class="sparkline"', false);
     }
 
-    public function test_overview_lists_projects_as_compact_rows_with_attention_first(): void
+    public function test_a_few_projects_open_as_cards_and_the_table_is_one_click_away(): void
     {
         $this->fixtures();
         $html = $this->actingAs($this->owner)->get('/w/overview?days=7')->assertOk()
+            ->assertSee('class="project-card', false)->assertDontSee('class="overview-table', false)
             ->assertSee('Visits')->assertSee('Search clicks')->assertSee('Commits · PRs')->assertSee('Uptime · 24h')->assertDontSee('>Downloads<', false)
-            ->assertSee('View project details')->assertSee('No data sources')->assertSee('1 data source needs attention')
-            ->assertSee('Totals across all projects')->assertSee('class="sparkline"', false)->assertSee('1/2')
+            ->assertSee('1 data source needs attention')->assertSee('class="sparkline"', false)->assertSee('1/2')
+            // A project without data sources gets its first one as the suggestion.
+            ->assertSee('Bring in your first numbers')->assertSee('wire:click="setLayout(\'table\')"', false)
             ->getContent();
-
         $this->assertTrue(strpos($html, '>Busy<') < strpos($html, '>Empty<') && strpos($html, '>Empty<') < strpos($html, '>Quiet<'));
-    }
 
-    public function test_columns_sort_by_their_headline_value_with_unknown_values_last(): void
-    {
-        $this->fixtures();
-        $this->actingAs($this->owner);
-        $component = Livewire::test(Dashboard::class, ['workspaceId' => $this->workspace->id])->set('days', 7)->call('sortBy', 'traffic');
-        $component->assertSet('sort', 'traffic')->assertSet('direction', 'desc')->assertSeeInOrder(['>Quiet<', '>Busy<', '>Empty<'], false);
-        $component->call('sortBy', 'traffic')->assertSet('direction', 'asc')->assertSeeInOrder(['>Busy<', '>Quiet<', '>Empty<'], false);
-        $component->call('sortBy', 'name')->assertSet('direction', 'asc')->assertSeeInOrder(['>Busy<', '>Empty<', '>Quiet<'], false);
-        $component->call('sortBy', 'unknown')->assertSet('sort', 'name');
+        UserPreferences::set($this->owner, 'layout', 'table');
+        $this->get('/w/overview?days=7')->assertOk()
+            ->assertSee('class="overview-table', false)->assertDontSee('class="project-card', false)
+            ->assertSee('All projects')->assertSee('View project details')->assertSee('No data sources')->assertSee('Last 7 days')
+            ->assertSeeInOrder(['All projects', '>Busy<', '>Empty<', '>Quiet<'], false);
     }
 
     public function test_open_issues_sum_latest_repository_counts_and_chart_only_complete_daily_snapshots(): void
@@ -193,14 +188,14 @@ class OverviewTest extends TestCase
         $this->assertEqualsCanonicalizing([['label' => 'App', 'value' => '3'], ['label' => 'Library', 'value' => '0']], $issues['parts']);
 
         $this->actingAs($this->owner)->get('/w/overview?days=7')->assertOk()
-            ->assertSee('Open issues')->assertSee('sortBy(\'issues\')', false)->assertSee('class="sparkline"', false)
+            ->assertSee('Open issues')->assertSee('class="sparkline"', false)
             ->assertDontSee('class="cell-change', false);
         $response = $this->get('/w/overview/projects/'.$project->id.'?days=7')->assertOk()
             ->assertSee('Open issues')->assertSee('Daily snapshots · no historical backfill')->assertSee('Observed '.CarbonImmutable::now('UTC')->translatedFormat('j M'));
         $this->assertStringContainsString('chart-'.$data['sources'][0]['id'].'-open_issues-label', $response->getContent());
     }
 
-    public function test_issue_sorting_keeps_unknown_counts_last_and_totals_do_not_compare_snapshots(): void
+    public function test_issue_totals_do_not_compare_snapshots(): void
     {
         $this->scoped(function () {
             foreach (['Unknown' => [], 'Zero' => [['open_issues', 0, 0.0], ['open_issues', 9, 20.0]], 'Busy' => [['open_issues', 0, 8.0], ['open_issues', 9, 5.0]]] as $name => $rows) {
@@ -208,12 +203,11 @@ class OverviewTest extends TestCase
                 $this->source($project, 'github', $name, $rows);
             }
         });
+        UserPreferences::set($this->owner, 'layout', 'table');
         $this->actingAs($this->owner)->get('/w/overview?days=7')->assertOk()
-            ->assertSee('Open issues')->assertSee('Totals across all projects')->assertSee('data-metric-number="8"', false)
-            ->assertDontSee('class="cell-change', false);
-        $component = Livewire::test(Dashboard::class, ['workspaceId' => $this->workspace->id])->set('days', 7)->call('sortBy', 'issues');
-        $component->assertSet('sort', 'issues')->assertSeeInOrder(['>Busy<', '>Zero<', '>Unknown<'], false);
-        $component->call('sortBy', 'issues')->assertSeeInOrder(['>Zero<', '>Busy<', '>Unknown<'], false);
+            ->assertSee('Open issues')->assertSee('All projects')->assertSee('data-metric-number="8"', false)
+            ->assertDontSee('class="cell-change', false)
+            ->assertSeeInOrder(['>Busy<', '>Unknown<', '>Zero<'], false);
     }
 
     public function test_overview_omits_issues_when_no_connected_source_supports_them(): void

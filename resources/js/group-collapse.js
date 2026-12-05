@@ -1,4 +1,8 @@
-/** Collapsible project groups. The preference is per viewer, workspace and project, and makes no server write. */
+/**
+ * Collapsible project groups. Signed in, the folded groups are saved on the account (the page renders them in
+ * data-folded) and follow the person across devices; this browser's storage is only the fallback and is copied to
+ * the account once. Opening a group for a link is never saved.
+ */
 export const GROUP_STORAGE_VERSION = 'v1';
 export const KNOWN_GROUPS = ['revenue', 'audience', 'conversions', 'product', 'social', 'search', 'development', 'distribution', 'content', 'reliability', 'page_speed'];
 const GROUP_KEY = /^[a-z][a-z0-9_]{0,39}$/;
@@ -34,7 +38,11 @@ const openedByLink = new Set();
 let storageFailed = false;
 let appliedScope = null;
 let onLayout = () => {};
+let onSave = null;
 let installed = false;
+/** Folded groups saved to the account during this page, by project, so a re-render before the save lands keeps them. */
+const accountMemory = new Map();
+const adopted = new Set();
 
 function browserStorage() {
     try { return globalThis.localStorage; } catch { return null; }
@@ -71,9 +79,43 @@ function currentKey(scope = scopeElement()) {
     return storageKey(scope.dataset.viewerId, scope.dataset.workspaceId, scope.dataset.projectId);
 }
 
+/** The account copy, when the page carries one; null to use this browser's storage. */
+function accountFolded(scope, known) {
+    if (!scope || scope.dataset.folded === undefined || !scope.dataset.projectId) return null;
+    const project = scope.dataset.projectId;
+    if (accountMemory.has(project)) return parseStored(JSON.stringify(accountMemory.get(project)), known);
+    const stored = parseStored(scope.dataset.folded, known);
+    // A browser that folded groups before they moved to the account hands them over once.
+    if (stored.length === 0 && !adopted.has(project)) {
+        adopted.add(project);
+        const local = readCollapsed(currentKey(scope), known);
+        if (local.length > 0) {
+            saveAccount(scope, local, known);
+            try { globalThis.localStorage?.removeItem(currentKey(scope)); } catch { /* The account copy is enough. */ }
+            return local;
+        }
+    }
+    return stored;
+}
+
+function saveAccount(scope, keys, known) {
+    const stored = parseStored(JSON.stringify(keys), known);
+    accountMemory.set(scope.dataset.projectId, stored);
+    onSave?.(Number(scope.dataset.projectId), stored);
+}
+
+function readScope(scope, known) {
+    return accountFolded(scope, known) ?? readCollapsed(currentKey(scope), known);
+}
+
+function writeScope(scope, keys, known) {
+    if (accountFolded(scope, known) !== null) saveAccount(scope, keys, known);
+    else writeCollapsed(currentKey(scope), keys, known);
+}
+
 function collapsedNow(scope = scopeElement()) {
     const known = knownKeys(scope);
-    return readCollapsed(currentKey(scope), known).filter(key => !openedByLink.has(key));
+    return readScope(scope, known).filter(key => !openedByLink.has(key));
 }
 
 function setExpanded(group, expanded) {
@@ -121,10 +163,10 @@ export function openCollapsedGroup(target) {
 function remember(key, change) {
     const scope = scopeElement();
     const known = knownKeys(scope);
-    const stored = new Set(readCollapsed(currentKey(scope), known));
+    const stored = new Set(readScope(scope, known));
     change(stored);
     if (key) openedByLink.delete(key);
-    writeCollapsed(currentKey(scope), [...stored], known);
+    writeScope(scope, [...stored], known);
 }
 
 /** The visible title of a collapsible group works as its toggle; the chevron button stays the keyboard control. */
@@ -152,7 +194,7 @@ function onClick(event) {
             ? scopeElement()?.querySelector('[data-group-toggle][aria-expanded="false"]')
             : null;
         openedByLink.clear();
-        writeCollapsed(currentKey(), [], knownKeys(scopeElement()));
+        writeScope(scopeElement(), [], knownKeys(scopeElement()));
         applyGroupCollapse();
         focusTarget?.focus();
         onLayout();
@@ -175,8 +217,10 @@ function onClick(event) {
     openCollapsedGroup(target);
 }
 
-export function setupGroupCollapse(onLayoutChange = () => {}) {
+/** onSaveFolded(projectId, keys) stores the folded groups on the account. */
+export function setupGroupCollapse(onLayoutChange = () => {}, onSaveFolded = null) {
     onLayout = onLayoutChange;
+    onSave = onSaveFolded;
     if (installed || typeof document === 'undefined') return;
     installed = true;
     document.addEventListener('click', onClick);
@@ -185,6 +229,8 @@ export function setupGroupCollapse(onLayoutChange = () => {}) {
 /** Test hook. Resets the module memory so cases do not leak into each other. */
 export function resetGroupCollapse() {
     memory.clear();
+    accountMemory.clear();
+    adopted.clear();
     openedByLink.clear();
     appliedScope = null;
     storageFailed = false;

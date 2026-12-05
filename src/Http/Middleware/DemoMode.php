@@ -15,8 +15,8 @@ class DemoMode
 {
     public const NOTICE_KEY = 'metribay.demo_notice';
 
-    /** Requests that change nothing stored: the language lives in the session, Livewire only re-renders. */
-    private const ALLOWED = ['metribay.locale', '*livewire.update'];
+    /** Requests that change nothing stored: the language and display preferences live in the session, Livewire only re-renders. */
+    private const ALLOWED = ['metribay.locale', 'metribay.preferences', '*livewire.update'];
 
     /** Safe requests that would leave the demo for a provider sign-in. */
     private const BLOCKED_READS = ['metribay.sources.google', 'metribay.sources.google.callback', 'metribay.google.callback', 'metribay.connections.google'];

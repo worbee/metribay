@@ -177,10 +177,10 @@ class ReportingPeriodTest extends TestCase
         $this->get('/w/periods?from=2024-10-04&to=2026-11-02')->assertOk()->assertSee('name="from" value="2024-11-02"', false)
             ->assertSee('That range was longer than 731 days, so it now starts on 2024-11-02.');
 
-        // Group and sorting stay when the period changes.
-        Livewire::withQueryParams(['days' => 7])->test(Dashboard::class, ['workspaceId' => $this->workspace->id, 'days' => 7])
-            ->call('sortBy', 'traffic')->assertSee(e(url('/w/periods?days=30&sort=traffic&dir=desc')), false)
-            ->assertSee('<input type="hidden" name="sort" value="traffic">', false);
+        // The group stays when the period changes.
+        Livewire::withQueryParams(['days' => 7, 'group' => 'Clients'])->test(Dashboard::class, ['workspaceId' => $this->workspace->id, 'days' => 7])
+            ->assertSee(e(url('/w/periods?days=30&group=Clients')), false)
+            ->assertSee('<input type="hidden" name="group" value="Clients">', false);
     }
 
     public function test_overview_uptime_has_a_sparkline_of_the_lowest_daily_uptime(): void

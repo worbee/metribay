@@ -5,7 +5,7 @@ namespace Metribay\Core\Metrics;
 /**
  * Project page views. Overview and All metrics stay as they are. Presets and a custom mix
  * show a subset of the chart groups that exist on the project. The mix is carried in the URL;
- * saved names stay in the browser, one list per viewer, workspace and project.
+ * saved names are stored on the project (ProjectView) and shared with everyone who can open it.
  */
 final class ProjectViews
 {

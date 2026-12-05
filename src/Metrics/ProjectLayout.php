@@ -60,10 +60,14 @@ final class ProjectLayout
      * @param  list<array<string, mixed>>  $sources  Project sources from DashboardData, hidden charts already removed.
      * @param  bool  $singleDay  One day (yesterday) shows number tiles instead of charts.
      * @param  list<string>|null  $only  Group keys to keep. Null shows every group the project has.
+     * @param  array{group?: array<string, array<string, mixed>>, chart?: array<string, array<string, mixed>>}  $layout  Editors' changes
+     *                                                                                                                   (project_layouts) by kind and key: position, size, hidden.
+     * @param  bool  $keepHidden  Customise mode: a group whose charts are all hidden stays, so they can be shown again.
      * @return list<list<array<string, mixed>>>
      */
-    public static function rows(array $sources, bool $singleDay = false, ?array $only = null): array
+    public static function rows(array $sources, bool $singleDay = false, ?array $only = null, array $layout = [], bool $keepHidden = false): array
     {
+        $chartLayout = $layout['chart'] ?? [];
         $groups = [];
         $onlyKeys = $only === null ? null : array_flip($only);
         foreach (self::GROUPS as $key => $keys) {
@@ -81,24 +85,54 @@ final class ProjectLayout
             $zeros = [];
             $multiple = count($members) > 1;
             foreach ($keys as $metricKey) {
+                $found = [];
                 foreach ($members as $source) {
                     if (! $source['last_success_at']) {
                         continue;
                     }
                     $metric = array_values(array_filter($source['metrics'], fn (array $candidate): bool => $candidate['key'] === $metricKey))[0] ?? null;
-                    if ($metric === null) {
-                        continue;
+                    if ($metric !== null) {
+                        $found[] = ['metric' => $metric, 'source' => $source, 'label' => $multiple ? $source['label'] : null];
                     }
-                    $card = ['metric' => $metric, 'source' => $source, 'label' => $multiple ? $source['label'] : null];
-                    if (! $singleDay && self::isFlatZero($metric)) {
+                }
+                // One chart per metric: several sources become pills on it. Each monitor keeps its own status strip.
+                $entries = count($found) > 1 && $metricKey !== 'monitor_status' ? [self::combined($metricKey, $found)] : $found;
+                foreach ($entries as $card) {
+                    $metrics = array_column($card['variants'] ?? [$card], 'metric');
+                    if (! $singleDay && array_filter($metrics, fn (array $metric): bool => ! self::isFlatZero($metric)) === []) {
                         $zeros[] = $card;
-                    } elseif (array_filter(array_column($metric['series'], 'value'), fn (mixed $value): bool => $value !== null) !== []) {
+                    } elseif (array_filter($metrics, fn (array $metric): bool => self::hasValues($metric)) !== []) {
                         $cards[] = $card;
                     } elseif (! in_array($metricKey, self::OPTIONAL, true)) {
                         $lines[] = $card;
                     }
                 }
             }
+            // Charts editors hid leave the page; Customise lists them so they can come back.
+            $hiddenCharts = [];
+            foreach ([&$cards, &$lines, &$zeros] as &$list) {
+                $list = array_values(array_filter($list, function (array $card) use ($chartLayout, &$hiddenCharts): bool {
+                    $metricKey = $card['metric']['key'];
+                    if (! ($chartLayout[$metricKey]['hidden'] ?? false) || ($card['block'] ?? false)) {
+                        return true;
+                    }
+                    $hiddenCharts[$metricKey] = ['key' => $metricKey, 'label' => __($card['metric']['label'] ?? $metricKey)];
+
+                    return false;
+                }));
+            }
+            unset($list);
+            $ordered = array_filter(array_column(array_intersect_key($chartLayout, array_flip($keys)), 'position'), fn (mixed $position): bool => $position !== null) !== [];
+            if ($ordered) {
+                $rank = fn (array $card, int $index): int => ($chartLayout[$card['metric']['key']]['position'] ?? 1000) * 1000 + $index;
+                $ranked = array_map(fn (array $card, int $index): array => [$rank($card, $index), $card], $cards, array_keys($cards));
+                usort($ranked, fn (array $a, array $b): int => $a[0] <=> $b[0]);
+                $cards = array_column($ranked, 1);
+            }
+            foreach ($cards as &$card) {
+                $card['size_override'] = $chartLayout[$card['metric']['key']]['size'] ?? null;
+            }
+            unset($card);
             $hidden = array_sum(array_map(fn (array $source): int => count(array_intersect($source['hidden_keys'] ?? [], [...$keys, SearchQueries::CHART_KEY, ...$blockKeys])), $members));
             $blocks = [];
             foreach ($blockKeys as $blockKey) {
@@ -124,12 +158,22 @@ final class ProjectLayout
             // Search Console first: it reports daily and usually has the larger audience.
             usort($queries, fn (array $a, array $b): int => array_search($a['source']['kind'], ProviderCatalog::QUERY_PROVIDERS, true) <=> array_search($b['source']['kind'], ProviderCatalog::QUERY_PROVIDERS, true));
             // A group whose charts are all hidden leaves the page; the hidden-charts line at the end still counts them.
-            if ($cards === [] && $lines === [] && $zeros === [] && $queries === [] && $blocks === [] && ($key === 'conversions' || ($hidden > 0 && ! collect($members)->contains(fn (array $source): bool => ! $source['last_success_at'] || in_array($source['status'], ['failed', 'delayed'], true))))) {
+            $empty = $cards === [] && $lines === [] && $zeros === [] && $queries === [] && $blocks === [];
+            if ($empty && ! ($keepHidden && $hiddenCharts !== []) && ($key === 'conversions' || $hiddenCharts !== [] || ($hidden > 0 && ! collect($members)->contains(fn (array $source): bool => ! $source['last_success_at'] || in_array($source['status'], ['failed', 'delayed'], true))))) {
                 continue;
             }
             $groups[] = ['key' => $key, 'title' => self::TITLES[$key], 'sources' => $members, 'cards' => $cards, 'lines' => $lines, 'zeros' => $zeros, 'queries' => $queries, 'blocks' => $blocks, 'events' => self::events($members),
+                'hidden_charts' => array_values($hiddenCharts), 'ordered' => $ordered,
                 // Nothing to draw: the group shrinks to its heading and one line.
                 'compact' => $cards === [] && $queries === [] && $blocks === [] && ($lines !== [] || $zeros !== [])];
+        }
+
+        // Editors' group order; groups nobody moved keep their place after the ones that were.
+        $groupLayout = $layout['group'] ?? [];
+        if (array_filter(array_column($groupLayout, 'position'), fn (mixed $position): bool => $position !== null) !== []) {
+            $ranked = array_map(fn (array $group, int $index): array => [($groupLayout[$group['key']]['position'] ?? 1000) * 1000 + $index, $group], $groups, array_keys($groups));
+            usort($ranked, fn (array $a, array $b): int => $a[0] <=> $b[0]);
+            $groups = array_column($ranked, 1);
         }
 
         $rows = [];
@@ -241,6 +285,108 @@ final class ProjectLayout
         return $current !== [] && array_filter([...$current, ...$previous], fn (mixed $value): bool => (float) $value !== 0.0) === [];
     }
 
+    /**
+     * One chart for a metric several sources report, with a pill per source. Counts that add up (clicks from Google and
+     * Bing, two websites in one analytics tool) get an "All" pill first and open on it. The same visits measured by two
+     * tools open on the one with the longest history; values that mean nothing added up (uptime, page speed, indexed
+     * pages) open on the source with the most search clicks. See MetricRegistry::combineSources().
+     *
+     * @param  non-empty-list<array{metric: array<string, mixed>, source: array<string, mixed>, label: ?string}>  $found
+     * @return array<string, mixed>
+     */
+    public static function combined(string $key, array $found): array
+    {
+        $kinds = array_map(fn (array $card): string => (string) $card['source']['kind'], $found);
+        $perKind = array_count_values($kinds);
+        $catalog = ProviderCatalog::all();
+        $variants = [];
+        foreach ($found as $card) {
+            $kind = (string) $card['source']['kind'];
+            $tool = $catalog[$kind]['label'] ?? $kind;
+            $label = $perKind[$kind] === 1 ? $tool : (count($perKind) > 1 ? $tool.' · '.$card['source']['label'] : (string) $card['source']['label']);
+            $variants[] = ['key' => (string) $card['source']['id'], 'label' => $label, 'metric' => $card['metric'], 'source' => $card['source']];
+        }
+        $rule = MetricRegistry::combineSources($key, $kinds);
+        $all = $rule === 'sum' ? self::sum(array_column($found, 'metric')) : null;
+        if ($all !== null) {
+            array_unshift($variants, ['key' => 'all', 'label' => __('All'), 'metric' => $all, 'source' => $found[0]['source']]);
+            $default = 0;
+        } else {
+            $clicks = array_map(fn (array $card): float => self::clicks($card['source']), $found);
+            $known = array_map(fn (array $card): int => (int) ($card['metric']['coverage']['known'] ?? 0), $found);
+            // The first source wins a tie, so the choice stays put while numbers are equal.
+            $default = $rule === 'never' && max($clicks) > 0 ? (int) array_search(max($clicks), $clicks, true) : (int) array_search(max($known), $known, true);
+        }
+
+        return ['metric' => $variants[$default]['metric'], 'source' => $variants[$default]['source'], 'label' => null, 'variants' => $variants, 'default' => $default, 'rule' => $all !== null ? 'sum' : ($rule === 'sum' ? 'pick' : $rule)];
+    }
+
+    /**
+     * Counts of several sources added up day by day, aligned by position in each source's own reporting window. A day
+     * any source has not reported is a gap, never a partial total. Null when the sources report different currencies.
+     *
+     * @param  non-empty-list<array<string, mixed>>  $metrics
+     * @return array<string, mixed>|null
+     */
+    public static function sum(array $metrics): ?array
+    {
+        $currencies = array_unique(array_map(fn (array $metric): ?string => $metric['context']['currency'] ?? null, $metrics));
+        if (count($currencies) > 1) {
+            return null;
+        }
+        $daily = function (string $field) use ($metrics): array {
+            $points = [];
+            foreach ($metrics[0][$field] ?? [] as $index => $first) {
+                $day = array_map(fn (array $metric): ?array => $metric[$field][$index] ?? null, $metrics);
+                $values = array_map(fn (?array $point): mixed => $point['value'] ?? null, $day);
+                $points[] = ['date' => $first['date'], 'value' => in_array(null, $values, true) ? null : array_sum(array_map('floatval', $values)),
+                    'partial' => collect($day)->contains(fn (?array $point): bool => ! empty($point['partial'])), 'context' => $first['context'] ?? []];
+            }
+
+            return $points;
+        };
+        $total = function (string $field) use ($metrics): ?float {
+            $values = array_column($metrics, $field);
+
+            return count($values) === count($metrics) && ! in_array(null, $values, true) ? (float) array_sum($values) : null;
+        };
+        $series = $daily('series');
+        $value = $total('value');
+        $previous = $total('previous');
+        $snapshot = (bool) ($metrics[0]['snapshot'] ?? false);
+        $observed = array_filter(array_column($metrics, 'observed_date'));
+
+        return array_replace($metrics[0], ['value' => $value, 'previous' => $previous, 'series' => $series, 'previous_series' => $daily('previous_series'),
+            'change' => ! $snapshot && $value !== null && $previous !== null && $previous > 0 ? 100 * ($value - $previous) / $previous : null,
+            'delta' => $snapshot && $value !== null && $previous !== null ? $value - $previous : null,
+            'partial' => collect($metrics)->contains(fn (array $metric): bool => ! empty($metric['partial'])),
+            'coverage' => ['known' => count(array_filter($series, fn (array $point): bool => $point['value'] !== null)), 'total' => count($series)],
+            'observed_date' => $observed ? min($observed) : null]);
+    }
+
+    /**
+     * Search clicks a source reported in the period, hidden charts included; zero when it reports none.
+     *
+     * @param  array<string, mixed>  $source
+     */
+    private static function clicks(array $source): float
+    {
+        $metrics = $source['all_metrics'] ?? $source['metrics'] ?? [];
+        foreach (is_array($metrics) ? $metrics : [] as $metric) {
+            if (is_array($metric) && ($metric['key'] ?? null) === 'clicks') {
+                return (float) ($metric['value'] ?? 0);
+            }
+        }
+
+        return 0.0;
+    }
+
+    /** @param array<string, mixed> $metric */
+    private static function hasValues(array $metric): bool
+    {
+        return array_filter(array_column($metric['series'] ?? [], 'value'), fn (mixed $value): bool => $value !== null) !== [];
+    }
+
     /** @param array<string, mixed> $source */
     private static function hasData(array $source, string $metricKey): bool
     {
@@ -265,7 +411,7 @@ final class ProjectLayout
     /**
      * Gives every card a size and its column span on a six-column grid.
      *
-     * @param  array{key: string, title: string, sources: list<array<string, mixed>>, cards: list<array<string, mixed>>, lines: list<array<string, mixed>>, zeros: list<array<string, mixed>>, queries: list<array<string, mixed>>, blocks: list<array<string, mixed>>, events: int, compact: bool}  $group
+     * @param  array{key: string, title: string, sources: list<array<string, mixed>>, cards: list<array<string, mixed>>, lines: list<array<string, mixed>>, zeros: list<array<string, mixed>>, queries: list<array<string, mixed>>, blocks: list<array<string, mixed>>, events: int, compact: bool, hidden_charts: list<array{key: string, label: string}>, ordered: bool}  $group
      * @return array<string, mixed>
      */
     private static function place(array $group, bool $half, bool $singleDay = false): array
@@ -275,13 +421,18 @@ final class ProjectLayout
             return $group;
         }
         $cards = $group['cards'];
+        // The first chart leads, unless editors ordered the charts themselves: then their first chart leads.
         $leadIndex = $singleDay ? false : (array_key_first(array_filter($cards, fn (array $card): bool => ! in_array($card['metric']['key'], self::NUMBER_TILES, true))) ?? false);
-        if ($leadIndex !== false && $leadIndex > 0) {
+        if (! $group['ordered'] && $leadIndex !== false && $leadIndex > 0) {
             array_unshift($cards, ...array_splice($cards, $leadIndex, 1));
         }
         foreach ($cards as $index => &$card) {
             $key = $card['metric']['key'];
             $card['size'] = $key === 'monitor_status' ? 'strip' : ($singleDay || in_array($key, self::NUMBER_TILES, true) ? 'n' : ($index === 0 ? 'l' : 's'));
+            // Large, small or number, as an editor chose; a single day stays numbers and a status stays a strip.
+            if (! $singleDay && $card['size'] !== 'strip' && in_array($card['size_override'] ?? null, ['l', 's', 'n'], true)) {
+                $card['size'] = $card['size_override'];
+            }
             $card['span'] = 2;
             $card['rows'] = 1;
             $card['solo'] = false;
@@ -289,25 +440,41 @@ final class ProjectLayout
         unset($card);
 
         $rest = $cards;
-        $lead = $leadIndex === false ? null : array_shift($rest);
-        if ($lead !== null) {
-            $beside = ($half || $lead['size'] === 'strip') ? 0 : min(2, count($rest));
+        $placed = [];
+        if ($rest !== [] && in_array($rest[0]['size'], ['l', 'strip'], true)) {
+            $lead = array_shift($rest);
+            $beside = 0;
+            if (! $half && $lead['size'] === 'l') {
+                while ($beside < 2 && isset($rest[$beside]) && in_array($rest[$beside]['size'], ['s', 'n'], true)) {
+                    $beside++;
+                }
+            }
             $lead['span'] = $beside > 0 ? 4 : 6;
             $lead['rows'] = max(1, $beside);
-            $placed = [$lead];
+            $placed[] = $lead;
             for ($i = 0; $i < $beside; $i++) {
                 $placed[] = array_shift($rest);
             }
-        } else {
-            $placed = [];
         }
+        // Small charts and numbers fill rows; a large chart further down takes the full width.
         $perRow = $half ? 2 : 3;
-        foreach (array_chunk($rest, $perRow) as $row) {
-            $count = count($row);
-            foreach ($row as $card) {
-                $card['span'] = $count === 1 ? 6 : intdiv(6, $count);
-                $card['solo'] = $count === 1 && $card['size'] === 'n';
-                $placed[] = $card;
+        $runs = [[]];
+        foreach ($rest as $card) {
+            if ($card['size'] === 'l') {
+                $runs[] = [$card];
+                $runs[] = [];
+            } else {
+                $runs[count($runs) - 1][] = $card;
+            }
+        }
+        foreach ($runs as $run) {
+            foreach (array_chunk($run, $perRow) as $row) {
+                $count = count($row);
+                foreach ($row as $card) {
+                    $card['span'] = $count === 1 ? 6 : intdiv(6, $count);
+                    $card['solo'] = $count === 1 && $card['size'] === 'n';
+                    $placed[] = $card;
+                }
             }
         }
         $group['cards'] = $placed;

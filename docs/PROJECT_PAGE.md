@@ -1,6 +1,6 @@
 # Project page design
 
-Status: mockup approved by Rob (2026-11-02); released in Core 0.8.0 (production 20261103-01, 2026-11-03). Top queries and the move of the event list to its own page ([EVENTS_PAGE.md](EVENTS_PAGE.md)) followed in Core 0.9.0. Mockup: [mockups/project-page.html](mockups/project-page.html) (static, synthetic data). Configurability is recorded below but deferred.
+Status: mockup approved by Rob (2026-11-02); released in Core 0.8.0 (production 20261103-01, 2026-11-03). Top queries and the move of the event list to its own page ([EVENTS_PAGE.md](EVENTS_PAGE.md)) followed in Core 0.9.0. Mockup: [mockups/project-page.html](mockups/project-page.html) (static, synthetic data). Combined sources with pills, Customise and saved views shared with the workspace followed on branch `feature/project-index-redesign` (2026-12-05, unreleased; the index side is in [PROJECT_INDEX.md](PROJECT_INDEX.md)).
 
 ## Why
 
@@ -9,7 +9,7 @@ Today every metric is the same ~410 px card: a 35 px number, a 215 px line chart
 ## Principles
 
 1. **The index summarises the portfolio.** Each project offers an optional **Overview** for recent findings and **All metrics** for the full reporting detail. The project opens on All metrics by default.
-2. **Group related metrics and let each viewer fold a group.** The group heading and source warnings stay visible. The browser remembers the choice for this viewer, workspace and project. A link to the group or one of its charts opens it for that visit.
+2. **Group related metrics and let each viewer fold a group.** The group heading and source warnings stay visible. Folded groups are saved on the viewer's account per project, so they follow the person across devices (browser storage when signed out; a browser's earlier choice is copied to the account once). A link to the group or one of its charts opens it for that visit.
 3. **Same language as the index.** Group order follows the index columns; changes use the index's arrows, rounding and colours.
 4. **Say it once.** Small print that is identical on every chart (legend, unit, full coverage) is shown once per group or only when it carries information.
 5. **Core data rules are unchanged:** unknown stays "—" and never 0, missing days stay gaps, partial days stay marked, visitors are never summed, percent change against a missing or zero baseline is unavailable, the daily-values table stays available for every chart.
@@ -40,7 +40,7 @@ The header switches views without a server write. **Overview** and **All metrics
 
 **Custom view** lists only the groups on the project. **Show** applies the checked groups (`?groups=audience,search`, known keys, in group order). An unknown or empty `groups` value stays on All metrics. A preset in `view` wins over `groups`. Period links, the date form and the query archive keep the current view. Summary cells and status links still open the chart: on the current page when its group is visible, otherwise on All metrics. A failed or delayed source whose group is outside the view keeps its warning on the page.
 
-**Save view** stores a name for the checked groups in `localStorage` (`metribay.views.v1.{viewer}.{workspace}.{project}`, at most 12). Rename and remove change only that list. The saved name is not on the server, so Core and the read-only demo can use it. A link shares the groups, not the private name. Folding a group is still the separate per-viewer preference.
+**Save view** names the checked groups for everyone who can open the project (`project_views`, at most 12 per project, PUT `/projects/{project}/views`). Only editors save, rename and remove views; viewers pick them. The list is replaced as a whole and the last write wins. Views saved in a browser before this (`localStorage` key `metribay.views.v1.{viewer}.{workspace}.{project}`) are offered once to an editor with **Keep them for everyone** or **Discard**: the first editor to keep them sets the list, and a later editor's views are added only under names not yet taken (POST `/projects/{project}/views/keep`). The read-only demo keeps views in the browser. Folding a group is still the separate per-viewer preference.
 
 ## Reporting period
 
@@ -72,14 +72,19 @@ Sizes (desktop grid of six columns):
 
 - **Large** (lead): four columns, number about 30 px, previous-period value in words, chart about 160 px with y-axis labels and event markers. One per group.
 - **Small**: two columns, number about 20 px, chart about 64 px with two gridlines and start/end dates only. Smalls fill the column beside the lead first (stacked, sharing its height), then continue in rows of three.
-- **Number**: value, change, threshold or status, and a sparkline; no axis. Used for snapshot and quality values (open issues, Page speed values).
+- **Number**: value, change, threshold or status, without a chart. Used for open issues, single-day ranges and any chart an editor sets to **N**. The Page speed tiles use the same size with a small sparkline (`spark`).
 - **Status strip**: one cell per day (up, down, partial, unknown), with the current state and "29 of 30 days up". Replaces the line chart for monitor status.
 
 Layout rules:
 
 - A group with a single chart, or that fits in three columns, takes half the width and pairs with the next group of the same kind (for example Distribution beside Reliability).
 - If a group's lead metric is missing, the next metric in the table becomes the lead.
-- When two sources provide the same metric (two repositories, Umami and GA4, Plausible and Matomo), each gets its own chart labelled with the source; the first source in project order provides the lead.
+- When several sources provide the same metric, they share one chart with a pill per source above it (`ProjectLayout::combined()`); switching pills needs no request. How they combine follows `MetricRegistry::combineSources()`:
+  - **Sum**: separate counts (Google and Bing clicks, two repositories, two properties of one analytics tool) get an **All** pill first, which is the default. A day of All is unknown when any source misses it; currencies that differ are never added.
+  - **Pick**: the same visits measured by two tools (Umami and GA4). The pill with the longest known history is the default, and the others are named under the number (":tool counted :value"). Never added up.
+  - **Never**: values that mean nothing added up (scores, status, uptime, indexed pages). The default is the source with the most search clicks, else the longest history.
+  - Unique visitors, active users, bounce rate and average visit duration are never summed, even from one tool. Monitor status keeps one strip per monitor.
+  - A pill is labelled with the provider when the providers differ, otherwise with the data source's name.
 - Charts with nothing to draw share one line per group, at the end of the group. **No data for this period** lists the charts without any value in the period (unknown). **Zero all period** lists the charts whose recorded days are all 0 in the period and the period before; a fall to zero keeps its chart, and status codes never count (0 is Paused). Each name keeps its hide button. Yesterday keeps its number tiles.
 - A group with no chart, top queries or breakdown left shrinks to its heading, its sources and those lines, without a collapse toggle. Source warnings stay as they are.
 - Breakdown tabs with no rows in the period are left out. A block with no tab left becomes a name on the group's no-data line; empty Goals leave with Conversions.
@@ -90,7 +95,7 @@ Layout rules:
 - **Unit line** ("Count", "Milliseconds"): removed; units live in the number formatting (ms, %, score /100).
 - **Coverage:** shown only when incomplete ("27 / 30 days recorded"). Snapshots keep "Observed 1 Nov"; when every value in a block shares the date (Page speed), it is shown once in the block caption.
 - **Partial:** today's incomplete value is drawn in the chart itself (dashed last segment, hollow last point, "partial" in the tooltip) instead of a badge on every card. The Partial badge remains only when earlier dates are incomplete.
-- **Hide chart:** icon on hover and keyboard focus; always visible on touch screens.
+- **Hide chart:** in **Customise** (below). Top queries and breakdown blocks keep their own hide icon per data source, on hover and keyboard focus and always visible on touch screens.
 - **Daily values:** stays per chart as a quiet "Daily values" link that expands the existing table in place.
 - **Provider label:** on each chart only when the group has more than one provider.
 - **Aligned dates:** all charts in a period share the same x-axis; hovering one chart shows a crosshair at the same date in every chart and that day's value in the hovered chart.
@@ -146,7 +151,7 @@ Values carry the published thresholds as a quality label (Good / Needs improveme
 - **Delayed source:** a quiet note in the group heading.
 - **Paused source:** "Paused" label beside the provider; charts unchanged.
 - **First import pending:** the group shows its heading with a single line "First import running"; no placeholder charts.
-- **All charts of a group hidden:** the group is omitted; the existing "N charts hidden · Show" line remains at the end of the page.
+- **All charts of a group hidden:** the group is omitted, except in Customise, where it stays with its **Hidden:** list; the existing "N charts hidden · Show" line remains at the end of the page for charts hidden per data source.
 - **No sources:** the existing empty state.
 
 ## Events
@@ -163,22 +168,22 @@ Event markers stay on the large and small charts. The legend's event count and t
 
 Keep the current canvas labels, keyboard date inspection, live announcements and the daily-values table for every chart. Group headings are h2, chart titles h3. Colour never carries meaning alone: changes keep arrows and signs, quality labels keep words, status cells have text equivalents.
 
-## Configurability (deferred)
+## Customise
 
-Agreed staged plan, to revisit after the default layout ships:
+On **All metrics**, editors press **Customise** (beside the group links) to change this project page for everyone in the workspace; viewers and the read-only demo do not see it.
 
-1. Excellent defaults first (this document).
-2. Chart menu next to Hide: size (large / small / number only) and move up / down within its group; "Reset layout" in Project settings beside Hidden charts. Stored per project and workspace-wide, like hidden charts (one row per chart with hidden, size and position).
-3. Optionally "Apply this layout to other projects in the workspace".
-4. Drag and drop only on demand, as an explicit "Edit layout" mode with snapping sizes; move buttons remain the accessible alternative.
-
-Constraints: sizes snap to the grid; charts reorder within their group and groups reorder as blocks.
+- Groups move with ↑ / ↓. Charts move with ← / → within their group, switch size (**L** large, **S** small, **N** number) and are hidden with **Hide**. A strip or a line-list chart can only be hidden.
+- A hidden chart is hidden for every data source. In Customise its group lists it under **Hidden:** with **+ Name** to show it again; Project settings lists it under Hidden charts as "Every data source". Showing it also clears any per-source hide of that metric.
+- Stored in `project_layouts` (one row per project, `kind` group or chart, `key`, `position`, `size`, `hidden`); a row that matches the default is deleted. Concurrent edits: the last write wins.
+- Once charts in a group are ordered, the first stays the lead only if it is still first; a large chart after the first spans the full width.
+- **Reset to suggested** (with confirmation) deletes the project's layout. **Done** leaves Customise.
 
 ## Implementation
 
 - Layout rules live in `src/Metrics/ProjectLayout.php` (groups, lead and sizes, grid spans, half-width pairing, polarity, page speed thresholds, value formatting). `src/Livewire/ProjectCharts.php` passes its rows, the project's overview summary and source status counts to `resources/views/components/project-charts.blade.php`, which now also renders the page header.
-- Partials: `project-group` (heading, sources, legend, source notices, grid), `metric` (sizes `l`, `s`, `n`), `metric-strip` (monitor status), `metric-lines` (the no-data and zero lines), `page-speed`, `source-notice`, `chart-hide`. `overview-change` takes an optional `polarity`; its classes are `is-good` / `is-bad`.
+- Partials: `project-group` (heading, sources, legend, source notices, grid, group arrows and the Hidden list), `metric` (sizes `l`, `s`, `n`, pills) with `metric-variant` (one source's number, chart and foot), `chart-edit` (Customise controls), `metric-strip` (monitor status), `metric-lines` (the no-data and zero lines), `page-speed`, `source-notice`, `chart-hide` (top queries and breakdowns). `overview-change` takes an optional `polarity`; its classes are `is-good` / `is-bad`.
 - Charts stay on Chart.js (`resources/js/app.js`): sizes `l`/`s`/`n`, dashed segment into partial dates with a hollow end point, a shared crosshair by reporting date, and group legends that toggle a series on every chart of the group.
 - Differences from the mockup: small charts also draw event markers (otherwise events tied to a second source would appear on no chart); number-tile sparklines are not anchored at zero; daily-value tables list the newest date first.
-- Tests: `tests/Feature/ProjectPageLayoutTest.php`, `tests/Feature/ReportingPeriodTest.php`.
+- Saved views: `Http\Controllers\ProjectViewController`, `resources/js/project-views.js`, `partials/project-view-switch`.
+- Tests: `tests/Feature/ProjectPageLayoutTest.php`, `tests/Feature/ProjectLayoutTest.php`, `tests/Feature/ProjectCustomiseTest.php`, `tests/Feature/ReportingPeriodTest.php`.
 

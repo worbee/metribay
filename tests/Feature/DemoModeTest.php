@@ -58,7 +58,7 @@ class DemoModeTest extends TestCase
         foreach (app('router')->getRoutes() as $route) {
             $methods = array_diff($route->methods(), ['GET', 'HEAD', 'OPTIONS']);
             $name = (string) $route->getName();
-            if (! $methods || ! in_array('web', $route->gatherMiddleware(), true) || $name === 'metribay.locale' || str_ends_with($name, 'livewire.update') || str_starts_with($route->uri(), '_boost')) {
+            if (! $methods || ! in_array('web', $route->gatherMiddleware(), true) || in_array($name, ['metribay.locale', 'metribay.preferences'], true) || str_ends_with($name, 'livewire.update') || str_starts_with($route->uri(), '_boost')) {
                 continue;
             }
             $uri = '/'.ltrim((string) preg_replace('/\{[^}]+\}/', '1', $route->uri()), '/');

@@ -7,6 +7,6 @@
         @php($itemId = 'chart-'.$item['source']['id'].'-'.$item['metric']['key'])
         @php($known = $zero ? (int) ($item['metric']['coverage']['known'] ?? 0) : 0)
         @php($total = $zero ? (int) ($item['metric']['coverage']['total'] ?? 0) : 0)
-        <li id="{{ $itemId }}" wire:key="{{ $itemId }}"><span id="{{ $itemId }}-label">{{ __($item['metric']['label'] ?? $item['metric']['key']) }}</span>@if($item['label'])<span class="metric-source">{{ $item['label'] }}</span>@endif @if($zero && $known < $total)<span class="coverage-gap">{{ __(':known/:total days recorded', ['known' => $known, 'total' => $total]) }}</span>@endif @include('metribay::partials/chart-hide', ['metric' => $item['metric'], 'sourceId' => $item['source']['id']])</li>
+        <li id="{{ $itemId }}" wire:key="{{ $itemId }}"><span id="{{ $itemId }}-label">{{ __($item['metric']['label'] ?? $item['metric']['key']) }}</span>@if($item['label'])<span class="metric-source">{{ $item['label'] }}</span>@endif @if($zero && $known < $total)<span class="coverage-gap">{{ __(':known/:total days recorded', ['known' => $known, 'total' => $total]) }}</span>@endif @include('metribay::partials/chart-edit', ['metric' => $item['metric'], 'lineItem' => true])</li>
     @endforeach</ul>
 </div>

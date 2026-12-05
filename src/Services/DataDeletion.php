@@ -72,6 +72,9 @@ class DataDeletion
             DB::table('monthly_reports')->where('workspace_id', $workspace->id)->whereIn('project_id', $projects)->delete();
             DB::table('project_events')->where('workspace_id', $workspace->id)->whereIn('project_id', $projects)->delete();
             DB::table('hidden_charts')->where('workspace_id', $workspace->id)->whereIn('project_id', $projects)->delete();
+            foreach (['dismissed_suggestions', 'project_layouts', 'project_views'] as $table) {
+                DB::table($table)->where('workspace_id', $workspace->id)->whereIn('project_id', $projects)->delete();
+            }
             DB::table('sources')->where('workspace_id', $workspace->id)->whereIn('project_id', $projects)->delete();
             DB::table('projects')->where('workspace_id', $workspace->id)->whereIn('id', $projects)->delete();
         }

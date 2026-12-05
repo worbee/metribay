@@ -6,7 +6,7 @@
     $siteField = collect(['crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'])->map(fn($key) => $byKey->get($key))->filter(fn($metric) => $metric && $metric['value'] !== null);
     $device = ($source['page_speed']['strategy'] ?? 'mobile') === 'desktop' ? __('Desktop') : __('Mobile');
     $fieldObserved = $pageField->merge($siteField)->pluck('observed_date')->filter()->max();
-    $tile = fn($metric) => ['metric' => $metric, 'source' => $source, 'label' => null, 'size' => 'n', 'span' => null, 'rows' => 1, 'solo' => false];
+    $tile = fn($metric) => ['metric' => $metric, 'source' => $source, 'label' => null, 'size' => 'n', 'span' => null, 'rows' => 1, 'solo' => false, 'spark' => true];
 @endphp
 <div class="page-speed-results">
 <p class="speed-target">@if($multiple ?? false)<strong>{{ $source['label'] }}</strong> · @endif{{ $source['page_speed']['url'] ?? '' }} · {{ $device }}@if(!empty($context['audited_url']) && $context['audited_url'] !== ($source['page_speed']['url'] ?? '')) · {{ __('Page URL') }}: {{ $context['audited_url'] }}@endif</p>

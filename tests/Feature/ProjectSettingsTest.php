@@ -56,7 +56,7 @@ class ProjectSettingsTest extends TestCase
         $project = $this->scoped(fn () => Project::query()->sole());
         $response->assertRedirect('/w/settings/projects/'.$project->id)->assertSessionHas('status');
         $this->assertSame('example.com', $project->domain);
-        $this->get('/w/settings')->assertOk()->assertSee('View project details')->assertSee('Add project')->assertSee('No data sources');
+        $this->get('/w/settings')->assertOk()->assertSee('Open project')->assertSee('Add project')->assertSee('Bring in your first numbers');
     }
 
     public function test_settings_show_projects_and_connected_accounts_only(): void

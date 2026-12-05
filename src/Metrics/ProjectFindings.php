@@ -29,16 +29,16 @@ class ProjectFindings
     public const MIN_SPIKE_VISITS = 100;
 
     /** ... at least this many times the usual day ... */
-    public const MIN_SPIKE_RATIO = 2.0;
+    public const MIN_SPIKE_RATIO = UnusualDays::HIGH_RATIO;
 
     /** ... where one channel brought at least this share of the extra visits, and the other channels together stayed under MIN_SPIKE_RATIO of their usual day. */
     public const MIN_SPIKE_CHANNEL_SHARE = 0.6;
 
     /** The usual day is the median of this many days before the spike, ... */
-    private const BASELINE = 14;
+    private const BASELINE = UnusualDays::BASELINE;
 
-    /** ... of which at least this many must be known and final. */
-    private const MIN_BASELINE_DAYS = 10;
+    /** ... of which at least this many must be known and final (the same rule as the unusual days on charts). */
+    private const MIN_BASELINE_DAYS = UnusualDays::MIN_BASELINE_DAYS;
 
     private const WINDOW = 7;
 
@@ -372,14 +372,10 @@ class ProjectFindings
         ]];
     }
 
-    /** @param list<float> $values */
+    /** @param non-empty-list<float> $values */
     private function median(array $values): float
     {
-        sort($values);
-        $count = count($values);
-        $middle = intdiv($count, 2);
-
-        return $count % 2 === 1 ? $values[$middle] : ($values[$middle - 1] + $values[$middle]) / 2;
+        return UnusualDays::median($values);
     }
 
     /** @param Collection<string, DailyMetric> $rows */

@@ -66,7 +66,8 @@ class HiddenChartTest extends TestCase
 
     public function test_hiding_a_chart_removes_it_from_the_project_page_and_offers_undo(): void
     {
-        $page = $this->actingAs($this->owner)->get($this->url())->assertOk()->assertSee('Hide Commits chart')->getContent();
+        // Charts are hidden in Customise mode now; the per-source hide stays for older records and blocks.
+        $page = $this->actingAs($this->owner)->get($this->url())->assertOk()->assertDontSee('Hide Commits chart')->getContent();
         $this->assertSame(self::KEYS, $this->chartKeys($page));
 
         $this->from($this->url().'?days=7')->post($this->url('/hidden-charts'), ['source_id' => $this->source->id, 'metric_key' => 'commits'])

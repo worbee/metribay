@@ -39,7 +39,7 @@ class ProjectTransfer
             $movable = $moveAccounts ? $connectionIds->diff($shared)->values() : collect();
 
             $newProjectId = DB::table('projects')->insertGetId(['workspace_id' => $to->id, 'group_id' => null, 'name' => $project->name,
-                'slug' => $this->available('projects', $to, 'slug', $project->slug, 100, '-'), 'domain' => $project->domain,
+                'slug' => $this->available('projects', $to, 'slug', $project->slug, 100, '-'), 'domain' => $project->domain, 'display' => $project->display,
                 'archived' => $project->archived, 'version' => 1, 'created_at' => $project->created_at, 'updated_at' => now()]);
             // Release the old workspace's account references before any account changes workspace.
             DB::table('sources')->whereIn('id', $sources->pluck('id'))->update(['connection_id' => null]);
@@ -62,7 +62,9 @@ class ProjectTransfer
                 }
             }
             DB::table('project_events')->where('workspace_id', $from->id)->where('project_id', $projectId)->whereNull('source_id')->update(['workspace_id' => $to->id, 'project_id' => $newProjectId]);
-            DB::table('monthly_reports')->where('workspace_id', $from->id)->where('project_id', $projectId)->update(['workspace_id' => $to->id, 'project_id' => $newProjectId]);
+            foreach (['monthly_reports', 'dismissed_suggestions', 'project_layouts', 'project_views'] as $table) {
+                DB::table($table)->where('workspace_id', $from->id)->where('project_id', $projectId)->update(['workspace_id' => $to->id, 'project_id' => $newProjectId]);
+            }
             DB::table('sources')->whereIn('id', $sources->pluck('id'))->delete();
             DB::table('projects')->where('id', $projectId)->delete();
 

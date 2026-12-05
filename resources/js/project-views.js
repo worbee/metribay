@@ -1,4 +1,7 @@
-/** Saved project views. Names live in the browser for one viewer, workspace and project. The URL carries the groups. */
+/**
+ * Saved project views, stored on the project and shared with everyone who can open it; editors change them. The URL
+ * carries the groups. Views saved in a browser before they moved to the project can be kept once.
+ */
 import { KNOWN_GROUPS } from './group-collapse.js';
 
 export const VIEW_STORAGE_VERSION = 'v1';
@@ -147,6 +150,34 @@ export function writeViews(key, views, known = KNOWN_GROUPS) {
     return stored;
 }
 
+export function forgetViews(key) {
+    if (!key) return;
+    memory.delete(key);
+    try { browserStorage()?.removeItem(key); } catch { /* Private mode: nothing was stored. */ }
+}
+
+/** The project's saved views, as the page or the last save gave them. */
+function menuViews(menu) {
+    return parseViews(menu.dataset.views ?? '[]', knownFor(menu));
+}
+
+async function send(url, method, views) {
+    const token = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+    const response = await fetch(url, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify({ views }) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return (await response.json()).views;
+}
+
+/** Shows the change at once and stores it on the project; the last change wins. Resolves once it is stored. */
+function saveViews(menu, views) {
+    const stored = parseViews(JSON.stringify(views), knownFor(menu));
+    menu.dataset.views = JSON.stringify(stored);
+    if (!menu.dataset.viewsUrl) return Promise.resolve();
+    return send(menu.dataset.viewsUrl, 'PUT', stored)
+        .then(saved => { menu.dataset.views = JSON.stringify(saved); renderProjectViews(); })
+        .catch(() => { message(menu, 'msgFailed'); });
+}
+
 function scopeOf(menu) {
     return menu.closest('[data-group-scope]');
 }
@@ -186,6 +217,7 @@ function fillRow(row, view, menu) {
     link.textContent = view.name;
     input.value = view.name;
     row.dataset.id = view.id;
+    if (!menu.dataset.viewsUrl) row.querySelectorAll('[data-saved-rename], [data-saved-remove]').forEach(button => button.remove());
     const current = menu.dataset.match === 'custom' && sameGroups(view.groups, activeGroups(menu));
     if (current) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -200,7 +232,14 @@ export function renderProjectViews() {
         const heading = menu.querySelector('[data-saved-heading]');
         const form = menu.querySelector('[data-custom-view-form]');
         if (!list || !template || !form) return;
-        const views = readViews(storageKeyFor(menu));
+        const views = menuViews(menu);
+        const keep = menu.querySelector('[data-views-keep]');
+        if (keep) {
+            const browserViews = menu.dataset.keepUrl ? readViews(storageKeyFor(menu), knownFor(menu)) : [];
+            keep.hidden = browserViews.length === 0;
+            const count = keep.querySelector('[data-views-keep-count]');
+            if (count) count.textContent = (keep.dataset.label || '').replaceAll(':count', String(browserViews.length));
+        }
         // The page observer re-renders after DOM edits. Skip when this list already matches.
         const signature = JSON.stringify([menu.dataset.match, menu.dataset.activeGroups, viewPath(form.action, form, []), views]);
         if (list.dataset.rendered === signature) return;
@@ -228,6 +267,18 @@ function onClick(event) {
     const renameSave = event.target.closest('[data-saved-rename-save]');
     const remove = event.target.closest('[data-saved-remove]');
     const save = event.target.closest('[data-view-save]');
+    const keepYes = event.target.closest('[data-views-keep-yes]');
+    const keepNo = event.target.closest('[data-views-keep-no]');
+    if (keepYes || keepNo) {
+        const key = storageKeyFor(menu);
+        const browserViews = readViews(key, knownFor(menu));
+        const done = () => { forgetViews(key); renderProjectViews(); };
+        if (keepNo || !menu.dataset.keepUrl) { done(); return; }
+        send(menu.dataset.keepUrl, 'POST', browserViews)
+            .then(saved => { menu.dataset.views = JSON.stringify(saved); message(menu, 'msgKept'); done(); })
+            .catch(() => message(menu, 'msgFailed'));
+        return;
+    }
     if (rename) {
         const row = rename.closest('[data-saved-row]');
         row.querySelector('[data-saved-link]').hidden = true;
@@ -241,14 +292,13 @@ function onClick(event) {
     }
     if (renameSave) {
         const row = renameSave.closest('[data-saved-row]');
-        const key = storageKeyFor(menu);
-        const result = renameView(readViews(key), row.dataset.id, row.querySelector('[data-saved-input]').value);
+        const result = renameView(menuViews(menu), row.dataset.id, row.querySelector('[data-saved-input]').value);
         if (result.error) {
             message(menu, result.error === 'taken' ? 'msgTaken' : 'msgName');
             row.querySelector('[data-saved-input]').focus();
             return;
         }
-        writeViews(key, result.views);
+        saveViews(menu, result.views);
         message(menu, 'msgRenamed');
         if (document.activeElement?.matches?.('[data-saved-input]')) document.activeElement.blur();
         renderProjectViews();
@@ -256,27 +306,25 @@ function onClick(event) {
     }
     if (remove) {
         const row = remove.closest('[data-saved-row]');
-        const key = storageKeyFor(menu);
-        writeViews(key, removeView(readViews(key), row.dataset.id));
+        saveViews(menu, removeView(menuViews(menu), row.dataset.id));
         message(menu, 'msgRemoved');
         renderProjectViews();
         return;
     }
     if (!save) return;
     const known = knownFor(menu);
-    const key = storageKeyFor(menu);
     const name = menu.querySelector('[data-view-name]')?.value ?? '';
-    const result = upsertView(readViews(key), { name, groups: checkedGroups(menu) }, known, Number(menu.dataset.max) || MAX_SAVED_VIEWS);
+    const result = upsertView(menuViews(menu), { name, groups: checkedGroups(menu) }, known, Number(menu.dataset.max) || MAX_SAVED_VIEWS);
     if (result.error) {
         message(menu, result.error === 'limit' ? 'msgLimit' : (result.error === 'groups' ? 'msgGroups' : 'msgName'), { count: menu.dataset.max || String(MAX_SAVED_VIEWS) });
         menu.querySelector(result.error === 'groups' ? '[data-group]' : '[data-view-name]')?.focus();
         return;
     }
-    writeViews(key, result.views);
+    const stored = saveViews(menu, result.views);
     const form = menu.querySelector('[data-custom-view-form]');
     const path = viewPath(form.action, form, result.saved.groups);
     if (!sameAddress(window.location.href, path)) {
-        window.location.assign(path);
+        stored.then(() => window.location.assign(path));
         return;
     }
     message(menu, 'msgSaved');

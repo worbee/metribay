@@ -5,9 +5,11 @@ use Metribay\Core\Http\Controllers\DashboardController;
 use Metribay\Core\Http\Controllers\HiddenChartController;
 use Metribay\Core\Http\Controllers\LocaleController;
 use Metribay\Core\Http\Controllers\MonthlyReportController;
+use Metribay\Core\Http\Controllers\PreferenceController;
 use Metribay\Core\Http\Controllers\ProjectController;
 use Metribay\Core\Http\Controllers\ProjectEventController;
 use Metribay\Core\Http\Controllers\ProjectFaviconController;
+use Metribay\Core\Http\Controllers\ProjectViewController;
 use Metribay\Core\Http\Controllers\SettingsController;
 use Metribay\Core\Http\Controllers\SourceSetupController;
 use Metribay\Core\Http\Middleware\UseWorkspace;
@@ -18,6 +20,7 @@ Route::middleware(['web', 'auth', 'auth.session', 'verified'])->group(function (
     Route::get('/', [DashboardController::class, 'home'])->name('metribay.home');
     Route::get('/integrations/google/callback', [SourceSetupController::class, 'googleReturn'])->name('metribay.google.callback');
     Route::get('/profile', [DashboardController::class, 'profile'])->name('metribay.profile');
+    Route::post('/preferences', PreferenceController::class)->middleware('throttle:60,1')->name('metribay.preferences');
     Route::redirect('/account', '/profile', 301)->name('metribay.account');
     Route::prefix('w/{workspace}')->middleware(UseWorkspace::class)->group(function (): void {
         Route::get('/', [DashboardController::class, 'index'])->name('metribay.dashboard');
@@ -33,6 +36,7 @@ Route::middleware(['web', 'auth', 'auth.session', 'verified'])->group(function (
         Route::get('/settings', [SettingsController::class, 'index'])->name('metribay.settings');
         Route::post('/projects', [ProjectController::class, 'store'])->name('metribay.projects.store');
         Route::patch('/projects/{project}', [ProjectController::class, 'update'])->name('metribay.projects.update');
+        Route::patch('/projects/{project}/unusual-days', [ProjectController::class, 'floors'])->name('metribay.projects.floors');
         Route::post('/projects/{project}/move', [ProjectController::class, 'move'])->middleware('throttle:10,1')->name('metribay.projects.move');
         Route::delete('/projects/{project}', [ProjectController::class, 'destroy'])->middleware('throttle:10,1')->name('metribay.projects.destroy');
         Route::post('/groups', [SettingsController::class, 'groupStore'])->name('metribay.groups.store');
@@ -54,5 +58,7 @@ Route::middleware(['web', 'auth', 'auth.session', 'verified'])->group(function (
         Route::delete('/projects/{project}/events/{event}', [ProjectEventController::class, 'destroy'])->name('metribay.events.destroy');
         Route::post('/projects/{project}/hidden-charts', [HiddenChartController::class, 'store'])->name('metribay.charts.hide');
         Route::delete('/projects/{project}/hidden-charts/{chart}', [HiddenChartController::class, 'destroy'])->name('metribay.charts.show');
+        Route::put('/projects/{project}/views', [ProjectViewController::class, 'update'])->middleware('throttle:60,1')->name('metribay.projects.views.update');
+        Route::post('/projects/{project}/views/keep', [ProjectViewController::class, 'keep'])->middleware('throttle:20,1')->name('metribay.projects.views.keep');
     });
 });

@@ -7,6 +7,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Number;
 use Metribay\Core\Metrics\MetricRegistry;
 use Metribay\Core\Metrics\Period;
+use Metribay\Core\Metrics\UnusualDays;
 use Metribay\Core\Models\DailyMetric;
 use Metribay\Core\Models\PeriodMetric;
 use Metribay\Core\Models\Project;
@@ -139,6 +140,8 @@ class DashboardData
                     if ($overview) {
                         // The summary needs only each day's value; dates, flags and the previous period's points stay behind.
                         $metric['values'] = array_column($series, 'value');
+                        // The period before is the baseline for unusual days at the start of this one.
+                        $metric['previous_values'] = array_column($previous, 'value');
                         unset($metric['series'], $metric['previous_series']);
                     }
                     $metrics[] = $metric;
@@ -157,7 +160,7 @@ class DashboardData
                 return ['id' => $source->id, 'label' => $source->label, 'kind' => $source->kind, 'reporting_timezone' => $source->reporting_timezone, 'enabled' => $source->enabled, 'status' => $status, 'last_success_at' => $source->last_success_at ? $source->last_success_at->utc()->translatedFormat('j M Y, H:i').' UTC' : null, 'last_success_timestamp' => $source->last_success_at?->getTimestamp(), 'latest_date' => $source->latest_data_date, 'error_code' => $source->error_code, 'connection_id' => $source->connection_id, 'metrics' => $metrics, 'metric_keys' => $metricKeys, 'current_monitor' => $currentMonitor, 'page_speed' => $source->kind === 'pagespeed' ? $source->config : null];
             })->all();
 
-            return ['id' => $project->id, 'name' => $project->name, 'slug' => $project->slug, 'domain' => $project->domain, 'group' => $project->group?->name, 'archived' => $project->archived, 'sources' => $sources, 'status' => $this->projectStatus($sources), 'summary' => $this->summary($sources, $days)];
+            return ['id' => $project->id, 'name' => $project->name, 'slug' => $project->slug, 'domain' => $project->domain, 'group' => $project->group?->name, 'archived' => $project->archived, 'sources' => $sources, 'status' => $this->projectStatus($sources), 'summary' => $this->summary($sources, $days, self::floors($project))];
         })->all();
     }
 
@@ -222,6 +225,73 @@ class DashboardData
     }
 
     /**
+     * Daily values of the period before, the baseline for unusual days early in the period.
+     *
+     * @param  array<string, mixed>  $metric
+     * @return list<float|null>
+     */
+    private function previousValues(array $metric): array
+    {
+        return $metric['previous_values'] ?? array_column($metric['previous_series'] ?? [], 'value');
+    }
+
+    /**
+     * Volume floors for unusual days, by metric key, as editors set them in project settings.
+     *
+     * @return array<string, int>
+     */
+    public static function floors(Project $project): array
+    {
+        $floors = $project->display['floors'] ?? [];
+
+        return is_array($floors) ? array_map('intval', array_filter($floors, fn (mixed $floor): bool => is_numeric($floor) && $floor >= 0)) : [];
+    }
+
+    /**
+     * Unusual days of a daily series, keyed by sparkline point. With more days than points, a point is marked when
+     * a day it covers is; a high day wins over a low one.
+     *
+     * @param  array<int, string>  $marks  Marks keyed by day index.
+     * @return array<int, string>
+     */
+    private function sparklineMarks(array $marks, int $count): array
+    {
+        if ($count <= self::SPARKLINE_POINTS) {
+            return $marks;
+        }
+        $points = [];
+        foreach ($marks as $index => $kind) {
+            $point = intdiv($index * self::SPARKLINE_POINTS, $count);
+            while ($point + 1 < self::SPARKLINE_POINTS && intdiv(($point + 1) * $count, self::SPARKLINE_POINTS) <= $index) {
+                $point++;
+            }
+            if (! isset($points[$point]) || $kind === 'high') {
+                $points[$point] = $kind;
+            }
+        }
+
+        return $points;
+    }
+
+    /**
+     * Unusual days of one summary series, with the period before as the baseline.
+     *
+     * @param  list<float|null>  $series
+     * @param  list<float|null>  $previous
+     * @return array{marks: array<int, string>, unusual: array{kind: string, date: string}|null}
+     */
+    private function unusual(array $series, array $previous, float $floor, ?string $startDate): array
+    {
+        $baseline = array_slice($previous, -UnusualDays::BASELINE);
+        $marks = [];
+        foreach (UnusualDays::mark([...$baseline, ...$series], $floor, count($baseline)) as $index => $kind) {
+            $marks[$index - count($baseline)] = $kind;
+        }
+
+        return ['marks' => $this->sparklineMarks($marks, count($series)), 'day_marks' => $marks, 'unusual' => $startDate !== null ? UnusualDays::latest($marks, $startDate) : null];
+    }
+
+    /**
      * At most SPARKLINE_POINTS points for a sparkline. Each averages the known days it covers, or takes the lowest of
      * them for a line that shows the lowest value. A stretch without any known day stays a gap, never a zero.
      *
@@ -246,12 +316,14 @@ class DashboardData
 
     /**
      * One headline value per kind of data, so the overview can show each project on a single row.
-     * Additive metrics are summed across sources; visitors are never summed, so traffic uses visits.
+     * Counts add up across sources, but the same visits measured by two tools never do (MetricRegistry::combineSources)
+     * and visitors are never summed, so traffic uses visits.
      *
      * @param  list<array{label: string, kind: string, enabled: bool, status: string, metrics: list<array<string, mixed>>}>  $sources
+     * @param  array<string, int|float>  $floors  Unusual-day floor per metric (UnusualDays); missing metrics use the default.
      * @return array<string, array<string, mixed>>
      */
-    private function summary(array $sources, int $days): array
+    private function summary(array $sources, int $days, array $floors = []): array
     {
         $summary = [];
         foreach (self::CATEGORIES as $category => $key) {
@@ -260,7 +332,7 @@ class DashboardData
                 continue;
             }
             $summary[$category] = match ($category) {
-                'uptime' => $this->uptime($members), 'speed' => $this->speed($members, $days), default => $this->combine($members, $key, $days)
+                'uptime' => $this->uptime($members), 'speed' => $this->speed($members, $days), default => $this->combine($members, $key, $days, (float) ($floors[$key] ?? UnusualDays::DEFAULT_FLOOR))
             };
             if ($category === 'development') {
                 $summary[$category]['secondary'] = $this->combine($members, 'prs_merged', $days)['value'];
@@ -285,7 +357,7 @@ class DashboardData
         }
 
         return ['key' => 'lab_score', 'unit' => 'score', 'value' => $values ? min($values) : null, 'previous' => null, 'change' => null,
-            'partial' => count($values) !== count($metrics), 'series' => $this->sparkline($series, true),
+            'partial' => count($values) !== count($metrics), 'series' => $this->sparkline($series, true), 'marks' => [], 'day_marks' => [], 'unusual' => null, 'start_date' => null, 'missing' => [],
             'parts' => array_map(fn (array $source): array => ['label' => $source['label'].' · '.__(($source['page_speed']['strategy'] ?? 'mobile') === 'desktop' ? 'Desktop' : 'Mobile'), 'value' => $this->metric($source, 'lab_score')['display_value']], $sources)];
     }
 
@@ -295,7 +367,7 @@ class DashboardData
      * @param  list<array{label: string, kind: string, enabled: bool, status: string, metrics: list<array<string, mixed>>}>  $sources
      * @return array<string, mixed>
      */
-    private function combine(array $sources, string $key, int $days): array
+    private function combine(array $sources, string $key, int $days, float $floor = UnusualDays::DEFAULT_FLOOR): array
     {
         $metrics = [];
         $parts = [];
@@ -307,20 +379,103 @@ class DashboardData
             $metrics[] = $metric;
             $parts[] = ['label' => $source['label'], 'value' => $metric['display_value']];
         }
+        // Duplicate measurements (two analytics tools counting one site) are never added up: the one with the
+        // longest history in the period stands for the project, and the breakdown still lists every source.
+        if (count($metrics) > 1 && MetricRegistry::combineSources($key, array_column(array_filter($sources, fn (array $source): bool => $this->metric($source, $key) !== null), 'kind')) !== 'sum') {
+            $metrics = [self::longestHistory($metrics)];
+        }
         $reported = array_values(array_filter($metrics, fn (array $metric): bool => $metric['value'] !== null));
         $snapshot = MetricRegistry::get($key)->snapshot;
         $value = $reported ? (float) array_sum(array_column($reported, 'value')) : null;
         $previous = $reported && ! in_array(null, array_column($reported, 'previous'), true) ? (float) array_sum(array_column($reported, 'previous')) : null;
-        $daily = array_map(fn (array $metric): array => $this->values($metric), $metrics);
-        $series = [];
-        for ($i = 0; $i < $days; $i++) {
-            $day = array_filter(array_map(fn (array $values): ?float => $values[$i] ?? null, $daily), fn (?float $point): bool => $point !== null);
-            // A snapshot total needs an observation from every source on that date.
-            // Otherwise it would suggest an artificial rise/fall as sources report.
-            $series[] = $day && (! $snapshot || count($day) === count($metrics)) ? (float) array_sum($day) : null;
+        $series = $this->dailySum(array_map(fn (array $metric): array => $this->values($metric), $metrics), $days);
+        $marks = $snapshot ? ['marks' => [], 'day_marks' => [], 'unusual' => null] : $this->unusual($series, $this->dailySum(array_map(fn (array $metric): array => $this->previousValues($metric), $metrics), $days), $floor, $metrics[0]['start_date'] ?? null);
+
+        return ['key' => $key, 'unit' => MetricRegistry::get($key)->unit, 'value' => $value, 'previous' => $previous, 'change' => ! $snapshot && $value !== null && $previous !== null && $previous > 0 ? 100 * ($value - $previous) / $previous : null, 'partial' => in_array(true, array_column($metrics, 'partial'), true), 'series' => $this->sparkline($series), 'marks' => $marks['marks'], 'day_marks' => $marks['day_marks'], 'unusual' => $marks['unusual'], 'start_date' => $metrics[0]['start_date'] ?? null, 'missing' => array_keys(array_filter($series, fn (?float $value): bool => $value === null)), 'parts' => $parts];
+    }
+
+    /**
+     * The last 30 days of a project (or of all projects) as a strip of days: a day is high or low when any summary
+     * metric was, down when a monitor was below 99.5%, and missing when visits were not reported.
+     *
+     * @param  array<string, array<string, mixed>>  $summary  A project summary, keyed by overview column.
+     * @param  array<string, string>  $labels  Column labels for the day's description.
+     * @return array{days: list<array{date: string, kind: string|null, missing: bool, labels: list<string>}>, latest: array{date: string, kind: string, label: string}|null, count: int}
+     */
+    public static function strip(array $summary, array $labels, int $periodDays, int $length = 30): array
+    {
+        $start = null;
+        foreach ($summary as $cell) {
+            $start ??= $cell['start_date'] ?? null;
+        }
+        if ($start === null) {
+            return ['days' => [], 'latest' => null, 'count' => 0];
+        }
+        $offset = max(0, $periodDays - $length);
+        $days = [];
+        $latest = null;
+        $count = 0;
+        for ($i = $offset; $i < $periodDays; $i++) {
+            $date = (new \DateTimeImmutable($start))->modify('+'.$i.' days')->format('Y-m-d');
+            $high = [];
+            $low = [];
+            foreach ($summary as $column => $cell) {
+                $kind = $cell['day_marks'][$i] ?? null;
+                if ($kind === 'high') {
+                    $high[] = $labels[$column] ?? $column;
+                } elseif ($kind === 'low' || $kind === 'down') {
+                    $low[] = $labels[$column] ?? $column;
+                }
+            }
+            $kind = $high ? 'high' : ($low ? 'low' : null);
+            $missing = isset($summary['traffic']) && in_array($i, $summary['traffic']['missing'] ?? [], true);
+            if ($kind !== null) {
+                $count++;
+                // "down" for an uptime fall, so the text says what happened rather than "low".
+                $mark = $high ? 'high' : (collect($summary)->first(fn (array $cell): bool => in_array($cell['day_marks'][$i] ?? null, ['low', 'down'], true))['day_marks'][$i] ?? 'low');
+                $latest = ['date' => $date, 'kind' => $kind, 'mark' => $mark, 'label' => ($high ?: $low)[0]];
+            }
+            $days[] = ['date' => $date, 'kind' => $kind, 'missing' => $missing, 'labels' => $high ?: $low];
         }
 
-        return ['key' => $key, 'unit' => MetricRegistry::get($key)->unit, 'value' => $value, 'previous' => $previous, 'change' => ! $snapshot && $value !== null && $previous !== null && $previous > 0 ? 100 * ($value - $previous) / $previous : null, 'partial' => in_array(true, array_column($metrics, 'partial'), true), 'series' => $this->sparkline($series), 'parts' => $parts];
+        return ['days' => $days, 'latest' => $latest, 'count' => $count];
+    }
+
+    /**
+     * The metric with the most known days in the period; the first one on a tie.
+     *
+     * @param  non-empty-list<array<string, mixed>>  $metrics
+     * @return array<string, mixed>
+     */
+    public static function longestHistory(array $metrics): array
+    {
+        $best = $metrics[0];
+        foreach ($metrics as $metric) {
+            if (($metric['coverage']['known'] ?? 0) > ($best['coverage']['known'] ?? 0)) {
+                $best = $metric;
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * Daily totals across sources, aligned by position in each source's own reporting window. A day where any source
+     * is missing is unknown, so a source that has not reported yet never looks like a fall, and a snapshot total
+     * never suggests a rise or fall as sources report.
+     *
+     * @param  list<list<float|null>>  $daily
+     * @return list<float|null>
+     */
+    private function dailySum(array $daily, int $days): array
+    {
+        $series = [];
+        for ($i = 0; $i < $days; $i++) {
+            $day = array_map(fn (array $values): ?float => $values[$i] ?? null, $daily);
+            $series[] = $day !== [] && ! in_array(null, $day, true) ? (float) array_sum($day) : null;
+        }
+
+        return $series;
     }
 
     /**
@@ -344,7 +499,11 @@ class DashboardData
             $series[] = $points && count($points) === count($metrics) ? (float) min($points) : null;
         }
 
-        return ['key' => 'uptime_24h', 'unit' => 'percent', 'value' => $uptimes ? min($uptimes) : null, 'up' => $up, 'down' => $down, 'total' => count($active), 'state' => $down ? 'down' : ($active && $up === count($active) ? 'up' : 'unknown'), 'parts' => $parts, 'series' => $this->sparkline($series, true)];
+        $marks = UnusualDays::uptime($series);
+        $start = $metrics[0]['start_date'] ?? null;
+
+        return ['key' => 'uptime_24h', 'unit' => 'percent', 'value' => $uptimes ? min($uptimes) : null, 'up' => $up, 'down' => $down, 'total' => count($active), 'state' => $down ? 'down' : ($active && $up === count($active) ? 'up' : 'unknown'), 'parts' => $parts, 'series' => $this->sparkline($series, true),
+            'marks' => $this->sparklineMarks($marks, count($series)), 'day_marks' => $marks, 'unusual' => $start !== null ? UnusualDays::latest($marks, $start) : null, 'start_date' => $start, 'missing' => []];
     }
 
     /** @param list<array{label: string, kind: string, enabled: bool, status: string, metrics: list<array<string, mixed>>}> $sources */

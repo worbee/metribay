@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-theme="light">
+@php($accountTheme = auth()->check() ? \Metribay\Core\Services\UserPreferences::get(auth()->user(), 'theme') : 'system')
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-theme="{{ $accountTheme === 'dark' ? 'dark' : 'light' }}" @auth data-density="{{ \Metribay\Core\Services\UserPreferences::get(auth()->user(), 'density') }}" @endauth>
 <head>@include('metribay::partials/head')</head>
 <body>
 <a class="skip-link" href="#main">{{ __('Skip to content') }}</a>

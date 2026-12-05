@@ -16,7 +16,7 @@ class Project extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['version' => 'integer', 'archived' => 'boolean'];
+        return ['version' => 'integer', 'archived' => 'boolean', 'display' => 'array', 'position' => 'integer'];
     }
 
     /** @return HasMany<Source, $this> */

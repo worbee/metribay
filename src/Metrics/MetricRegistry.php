@@ -6,6 +6,41 @@ use InvalidArgumentException;
 
 final class MetricRegistry
 {
+    /**
+     * Measurements of the same thing by different tools (two analytics tools counting one site's visits): one source
+     * is shown at a time and they are never added up.
+     */
+    private const PICK = ['visitors', 'visits', 'pageviews', 'bounces', 'visit_duration', 'bounce_rate', 'avg_visit_duration', 'conversions', 'active_users', 'key_events'];
+
+    /** Unique counts and ratios: separate audiences of one tool still cannot be added up (the same person visits both). */
+    private const NON_ADDITIVE = ['visitors', 'active_users', 'bounce_rate', 'avg_visit_duration'];
+
+    /** Values that mean nothing added up (a status, a percentage, a score, the pages one engine indexed): one source at a time. */
+    private const NEVER = ['indexed_pages', 'monitor_status', 'uptime_24h', 'response_time_24h', 'lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'];
+
+    /**
+     * How a metric's sources combine on one chart: "sum" (separate counts, such as Google and Bing clicks, add up to
+     * All), "pick" (duplicate measurements, shown one source at a time) or "never" (shown one source at a time).
+     */
+    public static function combine(string $key): string
+    {
+        return in_array($key, self::PICK, true) ? 'pick' : (in_array($key, self::NEVER, true) ? 'never' : 'sum');
+    }
+
+    /**
+     * How these sources combine for a metric. Duplicate measurements come from different tools (Google Analytics and
+     * Plausible on one site); several properties of the same tool (a website and an app) are separate audiences, so
+     * their counts add up. Unique visitors and ratios never do.
+     *
+     * @param  list<string>  $kinds  Provider kind of each source.
+     */
+    public static function combineSources(string $key, array $kinds): string
+    {
+        $rule = self::combine($key);
+
+        return $rule === 'pick' && count(array_unique($kinds)) <= 1 && ! in_array($key, self::NON_ADDITIVE, true) ? 'sum' : $rule;
+    }
+
     /** @return array<string, MetricDefinition> */
     public static function all(): array
     {

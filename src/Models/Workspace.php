@@ -18,6 +18,12 @@ class Workspace extends Model
 {
     protected $guarded = [];
 
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return ['overview_columns' => 'array'];
+    }
+
     /** @return BelongsTo<User, $this> */
     public function owner(): BelongsTo
     {

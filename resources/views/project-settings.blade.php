@@ -46,9 +46,24 @@
     <div class="form-width"><div class="settings-list">
     @forelse($hiddenCharts as $chart)
     <article class="setting-item hidden-chart-item"><div class="setting-item-heading">@include('metribay::partials/icon',['name'=>'eye-off'])<div><h3>{{ \Metribay\Core\Metrics\ProjectLayout::chartLabel($chart->metric_key) }}</h3><p class="muted">{{ $chart->source->label }}<span class="description-divider">/</span>{{ $providers[$chart->source->kind]['label'] ?? $chart->source->kind }}</p></div></div>@if($canEdit ?? false)<form method="POST" action="{{ route('metribay.charts.show',['workspace'=>$workspace->slug,'project'=>$project->id,'chart'=>$chart->id]) }}">@csrf @method('DELETE')<button class="button button-small button-secondary" type="submit">@include('metribay::partials/icon',['name'=>'eye']) {{ __('Show chart') }}</button></form>@endif</article>
-    @empty<div class="inline-empty">@include('metribay::partials/icon',['name'=>'eye'])<span>{{ __('No hidden charts. Hide a chart from the project page with its hide button.') }}</span></div>@endforelse
+    @empty @if(!($layoutHidden ?? []))<div class="inline-empty">@include('metribay::partials/icon',['name'=>'eye'])<span>{{ __('No hidden charts. Hide a chart with Customise on the project page.') }}</span></div>@endif @endforelse
+    @foreach($layoutHidden ?? [] as $key)
+    <article class="setting-item hidden-chart-item"><div class="setting-item-heading">@include('metribay::partials/icon',['name'=>'eye-off'])<div><h3>{{ \Metribay\Core\Metrics\ProjectLayout::chartLabel($key) }}</h3><p class="muted">{{ __('Every data source. Show it again with Customise on the project page.') }}</p></div></div></article>
+    @endforeach
     </div></div>
 </section>
+@php($floorMetrics = \Metribay\Core\Http\Controllers\ProjectController::floorMetrics($project))
+@if($floorMetrics)
+<section class="settings-section" id="unusual-days" aria-labelledby="unusual-days-heading">
+    <div class="section-intro"><h2 id="unusual-days-heading">{{ __('Unusual days') }}</h2><p>{{ __('Charts mark a day that is at least twice the usual day, or half of it or less. The usual day is the median of the 14 days before. Below the floor, days stay unmarked.') }}</p></div>
+    @php($floors = \Metribay\Core\Services\DashboardData::floors($project))
+    <form class="form-stack form-width" method="POST" action="{{ route('metribay.projects.floors',['workspace'=>$workspace->slug,'project'=>$project->id]) }}">@csrf @method('PATCH')
+        <div class="form-grid">@foreach($floorMetrics as $metric)<div class="field"><label for="floor-{{ $metric }}">{{ __(':metric floor', ['metric' => __(\Metribay\Core\Metrics\MetricRegistry::get($metric)->label)]) }}</label><input id="floor-{{ $metric }}" name="floors[{{ $metric }}]" type="number" min="0" max="100000000" step="1" value="{{ old('floors.'.$metric, $floors[$metric] ?? \Metribay\Core\Metrics\UnusualDays::DEFAULT_FLOOR) }}" @disabled(!($canEdit ?? false)) required></div>@endforeach</div>
+        <p class="field-hint">{{ __('The default floor is :floor for every metric. Use a lower floor for a small site, a higher one to see only large swings.', ['floor' => \Metribay\Core\Metrics\UnusualDays::DEFAULT_FLOOR]) }}</p>
+        @if($canEdit ?? false)<div><button class="button button-primary" type="submit">{{ __('Save floors') }}</button></div>@endif
+    </form>
+</section>
+@endif
 @if($moveTargets !== null)
 <section class="settings-section" id="workspace" aria-labelledby="workspace-heading">
     <div class="section-intro"><h2 id="workspace-heading">{{ __('Workspace') }}</h2><p>{{ __('Move this project, with its data sources, events and metric history, to another workspace.') }}</p></div>

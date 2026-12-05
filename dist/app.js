@@ -7786,18 +7786,18 @@ function bd(e, t = hd) {
 	let r = new Set(t);
 	return [...new Set(n.filter((e) => typeof e == "string" && r.has(e)))];
 }
-var xd = /* @__PURE__ */ new Map(), Sd = /* @__PURE__ */ new Set(), Cd = !1, wd = null, Td = () => {}, Ed = !1;
-function Dd() {
+var xd = /* @__PURE__ */ new Map(), Sd = /* @__PURE__ */ new Set(), Cd = !1, wd = null, Td = () => {}, Ed = null, Dd = !1, Od = /* @__PURE__ */ new Map(), kd = /* @__PURE__ */ new Set();
+function Ad() {
 	try {
 		return globalThis.localStorage;
 	} catch {
 		return null;
 	}
 }
-function Od(e, t = hd) {
+function jd(e, t = hd) {
 	if (!e) return [];
 	if (Cd) return bd(JSON.stringify(xd.get(e) ?? []), t);
-	let n = Dd();
+	let n = Ad();
 	if (!n) return Cd = !0, [];
 	try {
 		return bd(n.getItem(e), t);
@@ -7805,7 +7805,7 @@ function Od(e, t = hd) {
 		return Cd = !0, xd.get(e) ?? [];
 	}
 }
-function kd(e, t, n = hd) {
+function Md(e, t, n = hd) {
 	let r = bd(JSON.stringify(t), n);
 	if (!e) {
 		xd.set("page", r), Cd = !0;
@@ -7815,7 +7815,7 @@ function kd(e, t, n = hd) {
 		xd.set(e, r);
 		return;
 	}
-	let i = Dd();
+	let i = Ad();
 	if (!i) Cd = !0, xd.set(e, r);
 	else try {
 		i.setItem(e, JSON.stringify(r));
@@ -7823,68 +7823,95 @@ function kd(e, t, n = hd) {
 		Cd = !0, xd.set(e, r);
 	}
 }
-function Ad() {
+function Nd() {
 	return document.querySelector("[data-group-scope]");
 }
-function jd(e) {
+function Pd(e) {
 	let t = e ? [...e.querySelectorAll("[data-collapsible][data-group-key]")].map((e) => e.dataset.groupKey) : [];
 	return _d(e?.dataset.groupKeys, t);
 }
-function Md(e = Ad()) {
+function Fd(e = Nd()) {
 	return !e?.dataset.viewerId || !e.dataset.workspaceId || !e.dataset.projectId ? null : vd(e.dataset.viewerId, e.dataset.workspaceId, e.dataset.projectId);
 }
-function Nd(e = Ad()) {
-	let t = jd(e);
-	return Od(Md(e), t).filter((e) => !Sd.has(e));
+function Id(e, t) {
+	if (!e || e.dataset.folded === void 0 || !e.dataset.projectId) return null;
+	let n = e.dataset.projectId;
+	if (Od.has(n)) return bd(JSON.stringify(Od.get(n)), t);
+	let r = bd(e.dataset.folded, t);
+	if (r.length === 0 && !kd.has(n)) {
+		kd.add(n);
+		let r = jd(Fd(e), t);
+		if (r.length > 0) {
+			Ld(e, r, t);
+			try {
+				globalThis.localStorage?.removeItem(Fd(e));
+			} catch {}
+			return r;
+		}
+	}
+	return r;
 }
-function Pd(e, t) {
+function Ld(e, t, n) {
+	let r = bd(JSON.stringify(t), n);
+	Od.set(e.dataset.projectId, r), Ed?.(Number(e.dataset.projectId), r);
+}
+function Rd(e, t) {
+	return Id(e, t) ?? jd(Fd(e), t);
+}
+function zd(e, t, n) {
+	Id(e, n) === null ? Md(Fd(e), t, n) : Ld(e, t, n);
+}
+function Bd(e = Nd()) {
+	return Rd(e, Pd(e)).filter((e) => !Sd.has(e));
+}
+function Vd(e, t) {
 	let n = e.querySelector("[data-group-toggle]"), r = e.querySelector("[data-group-body]");
 	if (!n || !r) return;
 	n.setAttribute("aria-expanded", String(t)), r.hidden = !t;
 	let i = n.querySelector(".sr-only"), a = t ? n.dataset.labelExpanded : n.dataset.labelCollapsed;
 	i && i.textContent !== a && (i.textContent = a);
 }
-function Fd() {
+function Hd() {
 	let e = [...document.querySelectorAll("[data-group-toggle]")].some((e) => e.getAttribute("aria-expanded") === "false");
 	document.querySelectorAll("[data-group-recovery]").forEach((t) => {
 		t.hidden = !e;
 	});
 }
-function Id() {
-	let e = Ad();
+function Ud() {
+	let e = Nd();
 	if (!e) return;
-	let t = Md(e) ?? "";
+	let t = Fd(e) ?? "";
 	t !== wd && (Sd.clear(), wd = t);
-	let n = new Set(Nd(e));
-	e.querySelectorAll("[data-collapsible]").forEach((e) => Pd(e, !n.has(e.dataset.groupKey))), Fd();
+	let n = new Set(Bd(e));
+	e.querySelectorAll("[data-collapsible]").forEach((e) => Vd(e, !n.has(e.dataset.groupKey))), Hd();
 }
-function Ld(e) {
+function Wd(e) {
 	let t = e?.closest?.("[data-collapsible]");
 	if (!t) return !1;
 	let n = t.querySelector("[data-group-toggle]");
-	return !n || n.getAttribute("aria-expanded") !== "false" ? !1 : (t.dataset.groupKey && Sd.add(t.dataset.groupKey), Pd(t, !0), Fd(), Td(), !0);
+	return !n || n.getAttribute("aria-expanded") !== "false" ? !1 : (t.dataset.groupKey && Sd.add(t.dataset.groupKey), Vd(t, !0), Hd(), Td(), !0);
 }
-function Rd(e, t) {
-	let n = Ad(), r = jd(n), i = new Set(Od(Md(n), r));
-	t(i), e && Sd.delete(e), kd(Md(n), [...i], r);
+function Gd(e, t) {
+	let n = Nd(), r = Pd(n), i = new Set(Rd(n, r));
+	t(i), e && Sd.delete(e), zd(n, [...i], r);
 }
-function zd(e) {
+function Kd(e) {
 	let t = e.closest?.(".group-title h2");
 	return !t || e.closest("a, button, input, select, textarea, label") ? null : t.closest(".group-title")?.querySelector("[data-group-toggle]") ?? null;
 }
-function Bd(e) {
-	let t = e.target.closest?.("[data-group-toggle]") ?? zd(e.target);
+function qd(e) {
+	let t = e.target.closest?.("[data-group-toggle]") ?? Kd(e.target);
 	if (t) {
 		let e = t.closest("[data-collapsible]"), n = e?.dataset.groupKey, r = t.getAttribute("aria-expanded") !== "false";
-		Rd(n, (e) => {
+		Gd(n, (e) => {
 			r ? e.add(n) : e.delete(n);
-		}), e && Pd(e, !r), Fd(), Td();
+		}), e && Vd(e, !r), Hd(), Td();
 		return;
 	}
 	let n = e.target.closest?.("[data-group-expand-all]");
 	if (n) {
-		let e = document.activeElement === n ? Ad()?.querySelector("[data-group-toggle][aria-expanded=\"false\"]") : null;
-		Sd.clear(), kd(Md(), [], jd(Ad())), Id(), e?.focus(), Td();
+		let e = document.activeElement === n ? Nd()?.querySelector("[data-group-toggle][aria-expanded=\"false\"]") : null;
+		Sd.clear(), zd(Nd(), [], Pd(Nd())), Ud(), e?.focus(), Td();
 		return;
 	}
 	if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -7898,24 +7925,24 @@ function Bd(e) {
 	}
 	if (i.origin !== window.location.origin || i.pathname !== window.location.pathname || i.search !== window.location.search || !i.hash) return;
 	let a = yd(i.hash);
-	a && (i.hash === window.location.hash ? (e.preventDefault(), window.dispatchEvent(new HashChangeEvent("hashchange"))) : Ld(a));
+	a && (i.hash === window.location.hash ? (e.preventDefault(), window.dispatchEvent(new HashChangeEvent("hashchange"))) : Wd(a));
 }
-function Vd(e = () => {}) {
-	Td = e, Ed || typeof document > "u" || (Ed = !0, document.addEventListener("click", Bd));
+function Jd(e = () => {}, t = null) {
+	Td = e, Ed = t, Dd || typeof document > "u" || (Dd = !0, document.addEventListener("click", qd));
 }
-function Hd(e, t, n) {
+function Yd(e, t, n) {
 	return `metribay.views.v1.${e}.${t}.${n}`;
 }
-function Ud(e) {
+function Xd(e) {
 	return String(e ?? "").replace(/[\u0000-\u001F\u007F]/g, "").trim().slice(0, 40);
 }
-function Wd(e, t = hd) {
+function Zd(e, t = hd) {
 	if (!Array.isArray(e)) return [];
 	let n = new Set(t), r = /* @__PURE__ */ new Set();
 	for (let t of e) typeof t == "string" && n.has(t) && r.add(t);
 	return t.filter((e) => r.has(e));
 }
-function Gd(e, t = hd) {
+function Qd(e, t = hd) {
 	let n;
 	try {
 		n = JSON.parse(e);
@@ -7926,7 +7953,7 @@ function Gd(e, t = hd) {
 	let r = [], i = /* @__PURE__ */ new Set(), a = /* @__PURE__ */ new Set();
 	for (let e of n) {
 		if (!e || typeof e != "object") continue;
-		let n = typeof e.id == "string" && /^[a-z0-9]{8,16}$/.test(e.id) ? e.id : "", o = typeof e.name == "string" ? Ud(e.name) : "", s = Wd(e.groups, t);
+		let n = typeof e.id == "string" && /^[a-z0-9]{8,16}$/.test(e.id) ? e.id : "", o = typeof e.name == "string" ? Xd(e.name) : "", s = Zd(e.groups, t);
 		if (n && o && s.length !== 0 && !a.has(n) && !i.has(o) && (a.add(n), i.add(o), r.push({
 			id: n,
 			name: o,
@@ -7935,14 +7962,14 @@ function Gd(e, t = hd) {
 	}
 	return r;
 }
-function Kd() {
+function $d() {
 	let e = /* @__PURE__ */ new Uint8Array(12);
 	if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(e);
 	else for (let t = 0; t < e.length; t++) e[t] = Math.floor(Math.random() * 256);
 	return [...e].map((e) => "abcdefghijklmnopqrstuvwxyz0123456789"[e % 36]).join("");
 }
-function qd(e, t, n = hd, r = 12) {
-	let i = Ud(t?.name), a = Wd(t?.groups, n);
+function ef(e, t, n = hd, r = 12) {
+	let i = Xd(t?.name), a = Zd(t?.groups, n);
 	if (!i) return {
 		views: e,
 		error: "name",
@@ -7960,7 +7987,7 @@ function qd(e, t, n = hd, r = 12) {
 		saved: null
 	};
 	let s = {
-		id: o === -1 ? typeof t.id == "string" && /^[a-z0-9]{8,16}$/.test(t.id) ? t.id : Kd() : e[o].id,
+		id: o === -1 ? typeof t.id == "string" && /^[a-z0-9]{8,16}$/.test(t.id) ? t.id : $d() : e[o].id,
 		name: i,
 		groups: a
 	}, c = e.slice();
@@ -7970,8 +7997,8 @@ function qd(e, t, n = hd, r = 12) {
 		saved: s
 	};
 }
-function Jd(e, t, n) {
-	let r = Ud(n);
+function tf(e, t, n) {
+	let r = Xd(n);
 	if (!r) return {
 		views: e,
 		error: "name"
@@ -7994,10 +8021,10 @@ function Jd(e, t, n) {
 		error: null
 	};
 }
-function Yd(e, t) {
+function nf(e, t) {
 	return e.filter((e) => e.id !== t);
 }
-function Xd(e, t) {
+function rf(e, t) {
 	let n = e instanceof URL ? e : new URL(e, "http://localhost"), r = new URL(t, n);
 	if (r.pathname !== n.pathname) return !1;
 	let i = /* @__PURE__ */ new Set([...r.searchParams.keys(), ...n.searchParams.keys()]);
@@ -8007,100 +8034,141 @@ function Xd(e, t) {
 	}
 	return !0;
 }
-function Zd(e, t) {
-	let n = Wd(e), r = Wd(t);
+function af(e, t) {
+	let n = Zd(e), r = Zd(t);
 	return n.length === r.length && n.every((e, t) => e === r[t]);
 }
-function Qd(e, t, n) {
+function of(e, t, n) {
 	let r = new URL(e, "http://localhost"), i = new FormData(t);
 	for (let [e, t] of i) e !== "groups" && e !== "groups[]" && t !== "" && r.searchParams.append(e, t);
-	let a = Wd(n);
+	let a = Zd(n);
 	return a.length && r.searchParams.set("groups", a.join(",")), `${r.pathname}${r.search}`;
 }
-var $d = /* @__PURE__ */ new Map(), ef = !1, tf = !1;
-function nf() {
+var sf = /* @__PURE__ */ new Map(), cf = !1, lf = !1;
+function uf() {
 	try {
 		return globalThis.localStorage;
 	} catch {
 		return null;
 	}
 }
-function rf(e, t = hd) {
+function df(e, t = hd) {
 	if (!e) return [];
-	if (ef) return Gd(JSON.stringify($d.get(e) ?? []), t);
-	let n = nf();
-	if (!n) return ef = !0, [];
+	if (cf) return Qd(JSON.stringify(sf.get(e) ?? []), t);
+	let n = uf();
+	if (!n) return cf = !0, [];
 	try {
-		return Gd(n.getItem(e), t);
+		return Qd(n.getItem(e), t);
 	} catch {
-		return ef = !0, $d.get(e) ?? [];
+		return cf = !0, sf.get(e) ?? [];
 	}
 }
-function af(e, t, n = hd) {
-	let r = Gd(JSON.stringify(t), n);
-	if (!e) return $d.set("page", r), ef = !0, r;
-	if (ef) return $d.set(e, r), r;
-	let i = nf();
-	if (!i) return ef = !0, $d.set(e, r), r;
-	try {
-		i.setItem(e, JSON.stringify(r));
-	} catch {
-		ef = !0, $d.set(e, r);
+function ff(e) {
+	if (e) {
+		sf.delete(e);
+		try {
+			uf()?.removeItem(e);
+		} catch {}
 	}
-	return r;
 }
-function of(e) {
+function pf(e) {
+	return Qd(e.dataset.views ?? "[]", vf(e));
+}
+async function mf(e, t, n) {
+	let r = document.querySelector("meta[name=\"csrf-token\"]")?.content ?? "", i = await fetch(e, {
+		method: t,
+		credentials: "same-origin",
+		headers: {
+			"Content-Type": "application/json",
+			Accept: "application/json",
+			"X-CSRF-TOKEN": r,
+			"X-Requested-With": "XMLHttpRequest"
+		},
+		body: JSON.stringify({ views: n })
+	});
+	if (!i.ok) throw Error(`HTTP ${i.status}`);
+	return (await i.json()).views;
+}
+function hf(e, t) {
+	let n = Qd(JSON.stringify(t), vf(e));
+	return e.dataset.views = JSON.stringify(n), e.dataset.viewsUrl ? mf(e.dataset.viewsUrl, "PUT", n).then((t) => {
+		e.dataset.views = JSON.stringify(t), Cf();
+	}).catch(() => {
+		bf(e, "msgFailed");
+	}) : Promise.resolve();
+}
+function gf(e) {
 	return e.closest("[data-group-scope]");
 }
-function sf(e) {
-	let t = of(e);
-	return !t?.dataset.viewerId || !t.dataset.workspaceId || !t.dataset.projectId ? null : Hd(t.dataset.viewerId, t.dataset.workspaceId, t.dataset.projectId);
+function _f(e) {
+	let t = gf(e);
+	return !t?.dataset.viewerId || !t.dataset.workspaceId || !t.dataset.projectId ? null : Yd(t.dataset.viewerId, t.dataset.workspaceId, t.dataset.projectId);
 }
-function cf(e) {
+function vf(e) {
 	let t = (e.dataset.knownGroups || "").split(",").filter((e) => hd.includes(e));
 	return t.length ? t : hd;
 }
-function lf(e) {
+function yf(e) {
 	return [...e.querySelectorAll("[data-group]:checked")].map((e) => e.value);
 }
-function uf(e, t, n = {}) {
+function bf(e, t, n = {}) {
 	let r = e.dataset[t] || "";
 	for (let [e, t] of Object.entries(n)) r = r.replaceAll(`:${e}`, t);
 	let i = e.querySelector("[data-view-status]");
 	return i && (i.textContent = r), r;
 }
-function df(e) {
-	return Wd((e.dataset.activeGroups || "").split(","));
+function xf(e) {
+	return Zd((e.dataset.activeGroups || "").split(","));
 }
-function ff(e, t, n) {
+function Sf(e, t, n) {
 	let r = e.querySelector("[data-saved-link]"), i = e.querySelector("[data-saved-input]"), a = n.querySelector("[data-custom-view-form]");
-	r.href = Qd(a.action, a, t.groups), r.textContent = t.name, i.value = t.name, e.dataset.id = t.id, n.dataset.match === "custom" && Zd(t.groups, df(n)) ? r.setAttribute("aria-current", "page") : r.removeAttribute("aria-current");
+	r.href = of(a.action, a, t.groups), r.textContent = t.name, i.value = t.name, e.dataset.id = t.id, n.dataset.viewsUrl || e.querySelectorAll("[data-saved-rename], [data-saved-remove]").forEach((e) => e.remove()), n.dataset.match === "custom" && af(t.groups, xf(n)) ? r.setAttribute("aria-current", "page") : r.removeAttribute("aria-current");
 }
-function pf() {
+function Cf() {
 	document.activeElement?.matches?.("[data-saved-input], [data-view-name]") || document.querySelectorAll("[data-project-views]").forEach((e) => {
 		let t = e.querySelector("[data-saved-views]"), n = e.querySelector("[data-saved-view-template]"), r = e.querySelector("[data-saved-empty]"), i = e.querySelector("[data-saved-heading]"), a = e.querySelector("[data-custom-view-form]");
 		if (!t || !n || !a) return;
-		let o = rf(sf(e)), s = JSON.stringify([
+		let o = pf(e), s = e.querySelector("[data-views-keep]");
+		if (s) {
+			let t = e.dataset.keepUrl ? df(_f(e), vf(e)) : [];
+			s.hidden = t.length === 0;
+			let n = s.querySelector("[data-views-keep-count]");
+			n && (n.textContent = (s.dataset.label || "").replaceAll(":count", String(t.length)));
+		}
+		let c = JSON.stringify([
 			e.dataset.match,
 			e.dataset.activeGroups,
-			Qd(a.action, a, []),
+			of(a.action, a, []),
 			o
 		]);
-		if (t.dataset.rendered === s) return;
-		t.dataset.rendered = s, t.replaceChildren();
+		if (t.dataset.rendered === c) return;
+		t.dataset.rendered = c, t.replaceChildren();
 		for (let r of o) {
 			let i = n.content.firstElementChild.cloneNode(!0);
-			ff(i, r, e), t.append(i);
+			Sf(i, r, e), t.append(i);
 		}
 		r && (r.hidden = o.length > 0), i && (i.hidden = o.length === 0);
-		let c = e.querySelector("summary"), l = o.find((t) => e.dataset.match === "custom" && Zd(t.groups, df(e)));
-		c && e.dataset.summaryLabel && (c.textContent = l ? l.name : e.dataset.summaryLabel);
+		let l = e.querySelector("summary"), u = o.find((t) => e.dataset.match === "custom" && af(t.groups, xf(e)));
+		l && e.dataset.summaryLabel && (l.textContent = u ? u.name : e.dataset.summaryLabel);
 	});
 }
-function mf(e) {
+function wf(e) {
 	let t = e.target.closest?.("[data-project-views]");
 	if (!t) return;
-	let n = e.target.closest("[data-saved-rename]"), r = e.target.closest("[data-saved-rename-save]"), i = e.target.closest("[data-saved-remove]"), a = e.target.closest("[data-view-save]");
+	let n = e.target.closest("[data-saved-rename]"), r = e.target.closest("[data-saved-rename-save]"), i = e.target.closest("[data-saved-remove]"), a = e.target.closest("[data-view-save]"), o = e.target.closest("[data-views-keep-yes]"), s = e.target.closest("[data-views-keep-no]");
+	if (o || s) {
+		let e = _f(t), n = df(e, vf(t)), r = () => {
+			ff(e), Cf();
+		};
+		if (s || !t.dataset.keepUrl) {
+			r();
+			return;
+		}
+		mf(t.dataset.keepUrl, "POST", n).then((e) => {
+			t.dataset.views = JSON.stringify(e), bf(t, "msgKept"), r();
+		}).catch(() => bf(t, "msgFailed"));
+		return;
+	}
 	if (n) {
 		let e = n.closest("[data-saved-row]");
 		e.querySelector("[data-saved-link]").hidden = !0;
@@ -8109,46 +8177,45 @@ function mf(e) {
 		return;
 	}
 	if (r) {
-		let e = r.closest("[data-saved-row]"), n = sf(t), i = Jd(rf(n), e.dataset.id, e.querySelector("[data-saved-input]").value);
-		if (i.error) {
-			uf(t, i.error === "taken" ? "msgTaken" : "msgName"), e.querySelector("[data-saved-input]").focus();
+		let e = r.closest("[data-saved-row]"), n = tf(pf(t), e.dataset.id, e.querySelector("[data-saved-input]").value);
+		if (n.error) {
+			bf(t, n.error === "taken" ? "msgTaken" : "msgName"), e.querySelector("[data-saved-input]").focus();
 			return;
 		}
-		af(n, i.views), uf(t, "msgRenamed"), document.activeElement?.matches?.("[data-saved-input]") && document.activeElement.blur(), pf();
+		hf(t, n.views), bf(t, "msgRenamed"), document.activeElement?.matches?.("[data-saved-input]") && document.activeElement.blur(), Cf();
 		return;
 	}
 	if (i) {
-		let e = i.closest("[data-saved-row]"), n = sf(t);
-		af(n, Yd(rf(n), e.dataset.id)), uf(t, "msgRemoved"), pf();
+		let e = i.closest("[data-saved-row]");
+		hf(t, nf(pf(t), e.dataset.id)), bf(t, "msgRemoved"), Cf();
 		return;
 	}
 	if (!a) return;
-	let o = cf(t), s = sf(t), c = t.querySelector("[data-view-name]")?.value ?? "", l = qd(rf(s), {
-		name: c,
-		groups: lf(t)
-	}, o, Number(t.dataset.max) || 12);
-	if (l.error) {
-		uf(t, l.error === "limit" ? "msgLimit" : l.error === "groups" ? "msgGroups" : "msgName", { count: t.dataset.max || "12" }), t.querySelector(l.error === "groups" ? "[data-group]" : "[data-view-name]")?.focus();
+	let c = vf(t), l = t.querySelector("[data-view-name]")?.value ?? "", u = ef(pf(t), {
+		name: l,
+		groups: yf(t)
+	}, c, Number(t.dataset.max) || 12);
+	if (u.error) {
+		bf(t, u.error === "limit" ? "msgLimit" : u.error === "groups" ? "msgGroups" : "msgName", { count: t.dataset.max || "12" }), t.querySelector(u.error === "groups" ? "[data-group]" : "[data-view-name]")?.focus();
 		return;
 	}
-	af(s, l.views);
-	let u = t.querySelector("[data-custom-view-form]"), d = Qd(u.action, u, l.saved.groups);
-	if (!Xd(window.location.href, d)) {
-		window.location.assign(d);
+	let d = hf(t, u.views), f = t.querySelector("[data-custom-view-form]"), p = of(f.action, f, u.saved.groups);
+	if (!rf(window.location.href, p)) {
+		d.then(() => window.location.assign(p));
 		return;
 	}
-	uf(t, "msgSaved");
-	let f = t.querySelector("[data-view-name]");
-	f && (f.value = "", document.activeElement === f && f.blur()), pf();
+	bf(t, "msgSaved");
+	let m = t.querySelector("[data-view-name]");
+	m && (m.value = "", document.activeElement === m && m.blur()), Cf();
 }
-function hf(e) {
+function Tf(e) {
 	let t = e.target;
 	if (!t?.matches?.("[data-custom-view-form]")) return;
 	e.preventDefault();
-	let n = lf(t.closest("[data-project-views]"));
-	window.location.assign(Qd(t.action, t, n));
+	let n = yf(t.closest("[data-project-views]"));
+	window.location.assign(of(t.action, t, n));
 }
-function gf(e) {
+function Ef(e) {
 	if (e.target.matches?.("[data-view-name]") && e.key === "Enter") {
 		e.preventDefault(), e.stopPropagation(), e.target.closest("[data-project-views]")?.querySelector("[data-view-save]")?.click();
 		return;
@@ -8159,55 +8226,55 @@ function gf(e) {
 	let n = t.closest("[data-saved-row]");
 	e.preventDefault(), e.key === "Escape" ? (t.value = n.querySelector("[data-saved-link]").textContent, t.hidden = !0, n.querySelector("[data-saved-link]").hidden = !1, n.querySelector("[data-saved-rename]").hidden = !1, n.querySelector("[data-saved-rename-save]").hidden = !0, n.querySelector("[data-saved-rename]").focus()) : n.querySelector("[data-saved-rename-save]").click();
 }
-function _f() {
-	pf(), tf || typeof document > "u" || (tf = !0, document.addEventListener("click", mf), document.addEventListener("submit", hf), document.addEventListener("keydown", gf, !0));
+function Df() {
+	Cf(), lf || typeof document > "u" || (lf = !0, document.addEventListener("click", wf), document.addEventListener("submit", Tf), document.addEventListener("keydown", Ef, !0));
 }
 // resources/js/passkeys.js
-function vf(e) {
+function Of(e) {
 	let t = new Uint8Array(e), n = "";
 	for (let e of t) n += String.fromCharCode(e);
 	return btoa(n).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-function yf(e) {
+function kf(e) {
 	let t = e.replace(/-/g, "+").replace(/_/g, "/"), n = atob(t + "=".repeat((4 - t.length % 4) % 4)), r = new Uint8Array(n.length);
 	for (let e = 0; e < n.length; e += 1) r[e] = n.charCodeAt(e);
 	return r.buffer;
 }
-var bf = (e) => (e || []).map((e) => ({
+var Af = (e) => (e || []).map((e) => ({
 	...e,
-	id: yf(e.id)
+	id: kf(e.id)
 }));
-function xf(e) {
+function jf(e) {
 	return {
 		...e,
-		challenge: yf(e.challenge),
+		challenge: kf(e.challenge),
 		user: {
 			...e.user,
-			id: yf(e.user.id)
+			id: kf(e.user.id)
 		},
-		excludeCredentials: bf(e.excludeCredentials)
+		excludeCredentials: Af(e.excludeCredentials)
 	};
 }
-function Sf(e) {
+function Mf(e) {
 	return {
 		...e,
-		challenge: yf(e.challenge),
-		allowCredentials: bf(e.allowCredentials)
+		challenge: kf(e.challenge),
+		allowCredentials: Af(e.allowCredentials)
 	};
 }
-function Cf(e) {
-	let { response: t } = e, n = { clientDataJSON: vf(t.clientDataJSON) };
-	return t.attestationObject ? (n.attestationObject = vf(t.attestationObject), typeof t.getTransports == "function" && (n.transports = t.getTransports())) : (n.authenticatorData = vf(t.authenticatorData), n.signature = vf(t.signature), t.userHandle && (n.userHandle = vf(t.userHandle))), {
+function Nf(e) {
+	let { response: t } = e, n = { clientDataJSON: Of(t.clientDataJSON) };
+	return t.attestationObject ? (n.attestationObject = Of(t.attestationObject), typeof t.getTransports == "function" && (n.transports = t.getTransports())) : (n.authenticatorData = Of(t.authenticatorData), n.signature = Of(t.signature), t.userHandle && (n.userHandle = Of(t.userHandle))), {
 		id: e.id,
-		rawId: vf(e.rawId),
+		rawId: Of(e.rawId),
 		type: e.type,
 		response: n
 	};
 }
-function wf(e = window) {
+function Pf(e = window) {
 	return !!(e.PublicKeyCredential && e.navigator?.credentials?.create && e.isSecureContext);
 }
-async function Tf(e, t = "GET", n = void 0) {
+async function Ff(e, t = "GET", n = void 0) {
 	let r = document.querySelector("meta[name=\"csrf-token\"]")?.content || "", i = await fetch(e, {
 		method: t,
 		credentials: "same-origin",
@@ -8229,10 +8296,10 @@ async function Tf(e, t = "GET", n = void 0) {
 		data: a
 	};
 }
-function Ef(e, t) {
+function If(e, t) {
 	return (e?.errors ? Object.values(e.errors).flat() : [])[0] || e?.message || t;
 }
-function Df(e, t) {
+function Lf(e, t) {
 	let n = e.querySelector("[data-passkey-error]"), r = e.querySelectorAll("button"), i = (e) => {
 		n && (n.textContent = e, n.hidden = !e);
 	}, a = (e) => r.forEach((t) => {
@@ -8248,29 +8315,29 @@ function Df(e, t) {
 	}
 	let s = (e) => Object.assign(Error(e), { userMessage: e });
 	async function c() {
-		let n = await Tf(e.dataset.optionsUrl);
-		if (!n.response.ok) throw s(Ef(n.data, t("The passkey could not be used. Try again.")));
-		let r = await navigator.credentials.get({ publicKey: Sf(n.data.options) }), i = e.querySelector("[data-passkey-remember]") || document.querySelector("input[name=\"remember\"]"), a = await Tf(e.dataset.submitUrl, "POST", {
-			credential: Cf(r),
+		let n = await Ff(e.dataset.optionsUrl);
+		if (!n.response.ok) throw s(If(n.data, t("The passkey could not be used. Try again.")));
+		let r = await navigator.credentials.get({ publicKey: Mf(n.data.options) }), i = e.querySelector("[data-passkey-remember]") || document.querySelector("input[name=\"remember\"]"), a = await Ff(e.dataset.submitUrl, "POST", {
+			credential: Nf(r),
 			remember: !!i?.checked
 		});
-		if (!a.response.ok) throw s(Ef(a.data, t("The passkey could not be used. Try again.")));
+		if (!a.response.ok) throw s(If(a.data, t("The passkey could not be used. Try again.")));
 		window.location.assign(e.dataset.redirect || a.data.redirect || "/");
 	}
 	async function l(n) {
-		let r = await Tf(e.dataset.optionsUrl);
+		let r = await Ff(e.dataset.optionsUrl);
 		if (r.response.status === 423) {
 			window.location.assign(e.dataset.confirmUrl);
 			return;
 		}
-		if (!r.response.ok) throw s(Ef(r.data, t("The passkey could not be added. Try again.")));
-		let i = await navigator.credentials.create({ publicKey: xf(r.data.options) }), a = await Tf(e.dataset.submitUrl, "POST", {
+		if (!r.response.ok) throw s(If(r.data, t("The passkey could not be added. Try again.")));
+		let i = await navigator.credentials.create({ publicKey: jf(r.data.options) }), a = await Ff(e.dataset.submitUrl, "POST", {
 			name: n,
-			credential: Cf(i)
+			credential: Nf(i)
 		});
 		if (a.response.status === 423) window.location.assign(e.dataset.confirmUrl);
 		else {
-			if (!a.response.ok) throw s(Ef(a.data, t("The passkey could not be added. Try again.")));
+			if (!a.response.ok) throw s(If(a.data, t("The passkey could not be added. Try again.")));
 			window.location.reload();
 		}
 	}
@@ -8280,26 +8347,26 @@ function Df(e, t) {
 		o(() => l(n));
 	}) : e.querySelector("[data-passkey-start]")?.addEventListener("click", () => o(c));
 }
-function Of(e) {
+function Rf(e) {
 	let t = document.querySelectorAll("[data-passkey]");
 	if (!t.length) return;
-	let n = wf();
+	let n = Pf();
 	document.querySelectorAll("[data-passkey-unsupported]").forEach((e) => {
 		e.hidden = n;
 	}), n && t.forEach((t) => {
-		t.hidden = !1, Df(t, e);
+		t.hidden = !1, Lf(t, e);
 	});
 }
 // resources/js/provider-filter.js
-function kf(e) {
+function zf(e) {
 	return e.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
-function Af(e, t) {
-	let n = kf(t), r = 0;
+function Bf(e, t) {
+	let n = zf(t), r = 0;
 	e.querySelectorAll("[data-provider-group]").forEach((e) => {
-		let t = kf(e.querySelector("h3")?.textContent ?? ""), i = 0;
+		let t = zf(e.querySelector("h3")?.textContent ?? ""), i = 0;
 		e.querySelectorAll("[data-provider-row]").forEach((e) => {
-			e.hidden = n !== "" && !t.includes(n) && !kf(e.textContent).includes(n), e.hidden || i++;
+			e.hidden = n !== "" && !t.includes(n) && !zf(e.textContent).includes(n), e.hidden || i++;
 		}), e.hidden = i === 0, r += i;
 	});
 	let i = e.querySelector("[data-provider-empty]");
@@ -8307,8 +8374,32 @@ function Af(e, t) {
 }
 // resources/js/app.js
 nl.register(Xo, gl, vl, Yo, Ol, Au, Pu, Tu, ou);
-var jf = document.documentElement, Mf = /* @__PURE__ */ new Set(), Nf = {
+var Vf = document.documentElement, Hf = /* @__PURE__ */ new Set(), Uf = window.metribayPreferences ?? null, Wf = [
+	"theme",
+	"numbers",
+	"density"
+];
+function Gf(e) {
+	if (!Uf?.url) return Promise.resolve(!1);
+	let t = document.querySelector("meta[name=\"csrf-token\"]")?.content ?? "";
+	return fetch(Uf.url, {
+		method: "POST",
+		credentials: "same-origin",
+		headers: {
+			"Content-Type": "application/json",
+			Accept: "application/json",
+			"X-CSRF-TOKEN": t,
+			"X-Requested-With": "XMLHttpRequest"
+		},
+		body: JSON.stringify(e)
+	}).then((e) => e.ok).catch(() => !1);
+}
+function Kf(e, t) {
+	Uf && (Uf.values[e] = t, Uf.chosen.includes(e) || Uf.chosen.push(e));
+}
+var qf = {
 	get(e, t) {
+		if (Uf && Wf.includes(e) && Uf.chosen.includes(e)) return Uf.values[e];
 		try {
 			return localStorage.getItem(`metribay.${e}`) || t;
 		} catch {
@@ -8319,33 +8410,59 @@ var jf = document.documentElement, Mf = /* @__PURE__ */ new Set(), Nf = {
 		try {
 			localStorage.setItem(`metribay.${e}`, t);
 		} catch {}
+		Uf && Wf.includes(e) && (Kf(e, t), Gf({ [e]: t }));
 	}
-}, Pf = window.matchMedia("(prefers-color-scheme: dark)"), Ff = !1, If = {};
+};
+function Jf() {
+	if (!Uf) return;
+	let e = {
+		theme: [
+			"light",
+			"dark",
+			"system"
+		],
+		numbers: ["full", "compact"],
+		density: ["comfortable", "compact"]
+	}, t = {};
+	for (let n of Wf) {
+		if (Uf.chosen.includes(n)) continue;
+		let r = null;
+		try {
+			r = localStorage.getItem(`metribay.${n}`);
+		} catch {}
+		r && e[n].includes(r) && (t[n] = r);
+	}
+	if (Object.keys(t).length !== 0) {
+		for (let [e, n] of Object.entries(t)) Kf(e, n);
+		Gf(t);
+	}
+}
+var Yf = window.matchMedia("(prefers-color-scheme: dark)"), Xf = !1, Zf = {};
 try {
-	If = JSON.parse(document.getElementById("metribay-i18n")?.textContent || "{}");
+	Zf = JSON.parse(document.getElementById("metribay-i18n")?.textContent || "{}");
 } catch {}
 function Q(e, t = {}) {
-	let n = If[e] ?? e;
+	let n = Zf[e] ?? e;
 	for (let [e, r] of Object.entries(t)) n = n.replaceAll(`:${e}`, r);
 	return n;
 }
-function Lf() {
-	let e = Nf.get("theme", "system");
+function Qf() {
+	let e = qf.get("theme", "system");
 	return [
 		"light",
 		"dark",
 		"system"
 	].includes(e) ? e : "system";
 }
-function Rf(e = Lf(), t = !1) {
+function $f(e = Qf(), t = !1) {
 	[
 		"light",
 		"dark",
 		"system"
-	].includes(e) && (t && Nf.set("theme", e), jf.dataset.theme = e === "system" ? Pf.matches ? "dark" : "light" : e, document.querySelectorAll("[data-theme-input]").forEach((t) => {
+	].includes(e) && (t && qf.set("theme", e), Vf.dataset.theme = e === "system" ? Yf.matches ? "dark" : "light" : e, document.querySelectorAll("[data-theme-input]").forEach((t) => {
 		t.checked = t.value === e;
 	}), document.querySelectorAll("[data-theme-cycle]").forEach((t) => {
-		let n = e === "system" ? jf.dataset.theme === "light" ? "dark" : "light" : {
+		let n = e === "system" ? Vf.dataset.theme === "light" ? "dark" : "light" : {
 			light: "dark",
 			dark: "system"
 		}[e], r = {
@@ -8357,15 +8474,15 @@ function Rf(e = Lf(), t = !1) {
 			next: r[n]
 		});
 		t.title = i, t.setAttribute("aria-label", i), t.dataset.currentTheme = e;
-	}), sp());
+	}), Tp());
 }
-Pf.addEventListener("change", () => {
-	Lf() === "system" && Rf();
+Yf.addEventListener("change", () => {
+	Qf() === "system" && $f();
 });
 function $(e) {
 	return e != null && e !== "" && Number.isFinite(Number(e)) ? Number(e) : null;
 }
-function zf(e, t = "count", n = !1, r = null) {
+function ep(e, t = "count", n = !1, r = null) {
 	if (e === null) return Q("Unavailable");
 	if (t === "status") return {
 		0: Q("Paused"),
@@ -8374,7 +8491,7 @@ function zf(e, t = "count", n = !1, r = null) {
 		8: Q("Seems down"),
 		9: Q("Down")
 	}[e] ?? String(e);
-	if (t === "seconds") return Bf(e);
+	if (t === "seconds") return tp(e);
 	if (t === "currency" && r) return new Intl.NumberFormat(document.documentElement.lang || "en", {
 		style: "currency",
 		currency: r,
@@ -8390,11 +8507,11 @@ function zf(e, t = "count", n = !1, r = null) {
 	let a = new Intl.NumberFormat(document.documentElement.lang || "en", i).format(e);
 	return t === "percent" ? `${a}%` : t === "ms" ? `${a} ms` : t === "score" ? `${a}/100` : a;
 }
-function Bf(e) {
+function tp(e) {
 	let t = Math.max(0, Math.round(e)), n = (e) => String(e).padStart(2, "0");
 	return t < 60 ? `${t} s` : t < 3600 ? `${Math.floor(t / 60)} min ${n(t % 60)} s` : `${Math.floor(t / 3600)} h ${n(Math.floor(t % 3600 / 60))} min`;
 }
-function Vf(e, t = !1) {
+function np(e, t = !1) {
 	let n = /* @__PURE__ */ new Date(`${e}T12:00:00Z`);
 	return Number.isNaN(n.getTime()) ? e : new Intl.DateTimeFormat(document.documentElement.lang || "en", {
 		day: "numeric",
@@ -8403,7 +8520,7 @@ function Vf(e, t = !1) {
 		timeZone: "UTC"
 	}).format(n);
 }
-function Hf(e) {
+function rp(e) {
 	let t = /* @__PURE__ */ new Date(`${String(e).slice(0, 7)}-15T12:00:00Z`);
 	return Number.isNaN(t.getTime()) ? e : new Intl.DateTimeFormat(document.documentElement.lang || "en", {
 		month: "short",
@@ -8411,17 +8528,17 @@ function Hf(e) {
 		timeZone: "UTC"
 	}).format(t);
 }
-function Uf() {
-	let e = Nf.get("numbers", "full") === "compact";
+function ip() {
+	let e = qf.get("numbers", "full") === "compact";
 	document.querySelectorAll("[data-metric-number]").forEach((t) => {
 		let n = $(t.dataset.metricNumber);
 		if (n === null) return;
-		let r = zf(n, t.dataset.unit, e);
-		t.textContent !== r && (t.textContent = r), t.title = zf(n, t.dataset.unit, !1);
+		let r = ep(n, t.dataset.unit, e);
+		t.textContent !== r && (t.textContent = r), t.title = ep(n, t.dataset.unit, !1);
 	});
 }
-function Wf() {
-	let e = getComputedStyle(jf);
+function ap() {
+	let e = getComputedStyle(Vf);
 	return Object.fromEntries([
 		"chart-line",
 		"chart-previous",
@@ -8437,7 +8554,7 @@ function Wf() {
 		"event-automatic"
 	].map((t) => [t, e.getPropertyValue(`--${t}`).trim()]));
 }
-var Gf = {
+var op = {
 	id: "metribayEvents",
 	afterDatasetsDraw(e, t, n) {
 		let r = n.events ?? [];
@@ -8452,19 +8569,19 @@ var Gf = {
 		}
 		i.restore();
 	}
-}, Kf = null;
-function qf(e, t) {
-	if (e !== Kf) {
-		Kf = e;
-		for (let n of Mf) n.metribayCrossDate = e, n !== t && n.draw();
+}, sp = null;
+function cp(e, t) {
+	if (e !== sp) {
+		sp = e;
+		for (let n of Hf) n.metribayCrossDate = e, n !== t && n.draw();
 	}
 }
-var Jf = {
+var lp = {
 	id: "metribayCrosshair",
 	afterEvent(e, t) {
 		let { event: n } = t;
 		if (n.type === "mouseout" || !t.inChartArea) {
-			Kf !== null && (qf(null, e), t.changed = !0);
+			sp !== null && (cp(null, e), t.changed = !0);
 			return;
 		}
 		if (![
@@ -8473,10 +8590,10 @@ var Jf = {
 			"touchmove"
 		].includes(n.type)) return;
 		let r = Math.round(e.scales.x.getValueForPixel(n.x)), i = e.data.labels[Math.max(0, Math.min(e.data.labels.length - 1, r))] ?? null;
-		i !== Kf && (qf(i, e), t.changed = !0);
+		i !== sp && (cp(i, e), t.changed = !0);
 	},
 	afterDatasetsDraw(e) {
-		let t = Kf === null ? -1 : e.data.labels.indexOf(Kf);
+		let t = sp === null ? -1 : e.data.labels.indexOf(sp);
 		if (t < 0) return;
 		let { ctx: n, chartArea: { top: r, bottom: i }, scales: { x: a, y: o } } = e, s = e.metribayColors, c = a.getPixelForValue(t);
 		n.save(), n.strokeStyle = s["text-muted"], n.globalAlpha = .55, n.lineWidth = 1, n.beginPath(), n.moveTo(c, r), n.lineTo(c, i), n.stroke();
@@ -8484,8 +8601,8 @@ var Jf = {
 		l !== null && !e.tooltip?.getActiveElements().length && (n.globalAlpha = 1, n.fillStyle = s["chart-line"], n.strokeStyle = s.surface, n.lineWidth = 2, n.beginPath(), n.arc(c, o.getPixelForValue(l), 3.5, 0, Math.PI * 2), n.fill(), n.stroke()), n.restore();
 	}
 };
-function Yf(e, t, n) {
-	let r = Wf(), i = [
+function up(e, t, n) {
+	let r = ap(), i = [
 		"l",
 		"s",
 		"n"
@@ -8551,7 +8668,7 @@ function Yf(e, t, n) {
 			labels: l,
 			datasets: v
 		},
-		plugins: [Gf, Jf],
+		plugins: [op, lp],
 		options: {
 			responsive: !0,
 			maintainAspectRatio: !1,
@@ -8599,11 +8716,11 @@ function Yf(e, t, n) {
 					},
 					callbacks: {
 						title(e) {
-							return e.length ? Vf(s[e[0].dataIndex]?.date ?? "", !0) : "";
+							return e.length ? np(s[e[0].dataIndex]?.date ?? "", !0) : "";
 						},
 						label(e) {
-							let n = (e.datasetIndex === 0 ? s : c)[e.dataIndex], r = zf($(e.raw), t.unit, !1, t.currency);
-							return `${e.datasetIndex === 0 ? t.label : Q("Previous (:date)", { date: Vf(n?.date ?? "") })}: ${r}${n?.partial ? ` · ${Q("partial")}` : ""}`;
+							let n = (e.datasetIndex === 0 ? s : c)[e.dataIndex], r = ep($(e.raw), t.unit, !1, t.currency);
+							return `${e.datasetIndex === 0 ? t.label : Q("Previous (:date)", { date: np(n?.date ?? "") })}: ${r}${n?.partial ? ` · ${Q("partial")}` : ""}`;
 						},
 						afterBody(e) {
 							if (!e.length) return [];
@@ -8629,7 +8746,7 @@ function Yf(e, t, n) {
 						padding: 8,
 						font: b,
 						callback(e) {
-							return Vf(l[e] ?? "");
+							return np(l[e] ?? "");
 						}
 					} : {
 						color: r["text-muted"],
@@ -8639,7 +8756,7 @@ function Yf(e, t, n) {
 						padding: 5,
 						font: b,
 						callback(e, t) {
-							return t === 0 || t === _ ? Vf(l[e] ?? "") : "";
+							return t === 0 || t === _ ? np(l[e] ?? "") : "";
 						}
 					}
 				},
@@ -8659,7 +8776,7 @@ function Yf(e, t, n) {
 						padding: 8,
 						font: b,
 						callback(e) {
-							return zf(e, t.unit, !0, t.currency);
+							return ep(e, t.unit, !0, t.currency);
 						}
 					} : {
 						display: !1,
@@ -8669,7 +8786,7 @@ function Yf(e, t, n) {
 			}
 		}
 	});
-	return x.metribaySignature = n, x.metribayColors = r, x.metribayCrossDate = Kf, Mf.add(x), o || (e.tabIndex = 0, e.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight"), e.addEventListener("keydown", (n) => {
+	return x.metribaySignature = n, x.metribayColors = r, x.metribayCrossDate = sp, Hf.add(x), o || (e.tabIndex = 0, e.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight"), e.addEventListener("keydown", (n) => {
 		if (![
 			"ArrowLeft",
 			"ArrowRight",
@@ -8693,7 +8810,7 @@ function Yf(e, t, n) {
 					let d = e.closest(".metric")?.querySelector("[data-chart-announcement]");
 					if (d) {
 						let e = [];
-						r.isDatasetVisible(0) && e.push(`${Vf(s[o]?.date ?? "", !0)}. ${t.label}: ${zf($(s[o]?.value), t.unit, !1, t.currency)}${s[o]?.partial ? `. ${Q("Partial date.")}` : ""}`), u && r.isDatasetVisible(1) && e.push(`${Q("Previous period")} ${Vf(c[o]?.date ?? "", !0)}: ${zf($(c[o]?.value), t.unit, !1, t.currency)}${c[o]?.partial ? `. ${Q("Partial date.")}` : ""}`);
+						r.isDatasetVisible(0) && e.push(`${np(s[o]?.date ?? "", !0)}. ${t.label}: ${ep($(s[o]?.value), t.unit, !1, t.currency)}${s[o]?.partial ? `. ${Q("Partial date.")}` : ""}`), u && r.isDatasetVisible(1) && e.push(`${Q("Previous period")} ${np(c[o]?.date ?? "", !0)}: ${ep($(c[o]?.value), t.unit, !1, t.currency)}${c[o]?.partial ? `. ${Q("Partial date.")}` : ""}`);
 						for (let t of f(s[o]?.date)) e.push(Q("Event: :title", { title: t.title }));
 						d.textContent = e.join(". ");
 					}
@@ -8709,10 +8826,10 @@ function Yf(e, t, n) {
 				r.update("none");
 			}
 		}
-	}, { signal: Qf(x) })), x;
+	}, { signal: pp(x) })), x;
 }
-function Xf(e, t, n) {
-	let r = Wf(), i = getComputedStyle(jf), a = Array.isArray(t.series) ? t.series : [], o = a.map((e) => e.date), s = t.period === "month", c = t.gaps === !0, l = (e, t = !1) => s ? Hf(e) : Vf(e, t), u = (t.datasets ?? []).map((e, t) => ({
+function dp(e, t, n) {
+	let r = ap(), i = getComputedStyle(Vf), a = Array.isArray(t.series) ? t.series : [], o = a.map((e) => e.date), s = t.period === "month", c = t.gaps === !0, l = (e, t = !1) => s ? rp(e) : np(e, t), u = (t.datasets ?? []).map((e, t) => ({
 		label: e.label,
 		data: a.map((t) => t.values ? c ? $(t.values[e.key]) : $(t.values[e.key]) ?? 0 : null),
 		backgroundColor: i.getPropertyValue(`--channel-${t + 1}`).trim() || r["chart-previous"],
@@ -8766,7 +8883,7 @@ function Xf(e, t, n) {
 							return e.length ? l(o[e[0].dataIndex] ?? "", !0) : "";
 						},
 						label(e) {
-							return `${e.dataset.label}: ${zf($(e.raw))}`;
+							return `${e.dataset.label}: ${ep($(e.raw))}`;
 						},
 						footer(e) {
 							if (!e.length) return "";
@@ -8775,7 +8892,7 @@ function Xf(e, t, n) {
 							let r = (t.datasets ?? []).map((e) => $(n.values[e.key]));
 							if (c && r.some((e) => e === null)) return "";
 							let i = Object.values(n.values).reduce((e, t) => e + ($(t) ?? 0), 0);
-							return `${t.totalLabel ?? Q("Visits")}: ${zf(i)}${n.partial ? ` · ${Q("partial")}` : ""}`;
+							return `${t.totalLabel ?? Q("Visits")}: ${ep(i)}${n.partial ? ` · ${Q("partial")}` : ""}`;
 						}
 					}
 				}
@@ -8813,47 +8930,47 @@ function Xf(e, t, n) {
 						padding: 8,
 						font: d,
 						callback(e) {
-							return zf(e, "count", !0);
+							return ep(e, "count", !0);
 						}
 					}
 				}
 			}
 		}
 	});
-	return f.metribaySignature = n, Mf.add(f), f;
+	return f.metribaySignature = n, Hf.add(f), f;
 }
-function Zf() {
+function fp() {
 	document.querySelectorAll("[data-channel-chart]").forEach((e) => {
 		if (e.closest("[hidden]")) return;
 		let t = e.querySelector("canvas");
 		if (!t) return;
-		let n = `${e.dataset.channelChart}|${jf.dataset.theme}`, r = nl.getChart(t);
+		let n = `${e.dataset.channelChart}|${Vf.dataset.theme}`, r = nl.getChart(t);
 		if (r?.metribaySignature !== n) {
-			r && $f(r);
+			r && mp(r);
 			try {
-				Xf(t, JSON.parse(e.dataset.channelChart), n);
+				dp(t, JSON.parse(e.dataset.channelChart), n);
 			} catch (e) {
 				console.error("The channel chart could not be rendered.", e);
 			}
 		}
 	});
 }
-function Qf(e) {
+function pp(e) {
 	return e.metribayAbort = new AbortController(), e.metribayAbort.signal;
 }
-function $f(e) {
-	e.metribayAbort?.abort(), e.destroy(), Mf.delete(e);
+function mp(e) {
+	e.metribayAbort?.abort(), e.destroy(), Hf.delete(e);
 }
-function ep() {
-	for (let e of Mf) e.canvas?.isConnected || $f(e);
+function hp() {
+	for (let e of Hf) e.canvas?.isConnected || mp(e);
 	document.querySelectorAll("canvas[data-metric-chart]").forEach((e) => {
-		if (e.closest("[data-group-body][hidden]")) return;
-		let t = e.closest("[data-chart-container]").dataset.chartConfig, n = `${t}|${jf.dataset.theme}|${jf.dataset.density}`, r = nl.getChart(e);
+		if (e.closest("[hidden]")) return;
+		let t = e.closest("[data-chart-container]").dataset.chartConfig, n = `${t}|${Vf.dataset.theme}|${Vf.dataset.density}`, r = nl.getChart(e);
 		if (r?.metribaySignature !== n) {
-			r && $f(r);
+			r && mp(r);
 			try {
 				let r = JSON.parse(t);
-				e.setAttribute("aria-label", r.ariaLabel), Yf(e, r, n);
+				e.setAttribute("aria-label", r.ariaLabel), up(e, r, n);
 			} catch (t) {
 				console.error("A metric chart could not be rendered.", t);
 				let n = document.createElement("p");
@@ -8862,9 +8979,9 @@ function ep() {
 		}
 	});
 }
-var tp = /* @__PURE__ */ new Map();
-function np(e) {
-	let t = tp.get(e.id) ?? {}, n = [...e.querySelectorAll("[data-query-source-panel]")], r = n.find((e) => e.dataset.querySourcePanel === t.source) ?? n[0];
+var gp = /* @__PURE__ */ new Map();
+function _p(e) {
+	let t = gp.get(e.id) ?? {}, n = [...e.querySelectorAll("[data-query-source-panel]")], r = n.find((e) => e.dataset.querySourcePanel === t.source) ?? n[0];
 	if (!r) return;
 	let i = [...e.querySelectorAll("[data-query-view]")], a = i.some((e) => e.dataset.queryView === t.view) ? t.view : i.find((e) => e.getAttribute("aria-selected") === "true")?.dataset.queryView, o = (r.dataset.queryCounts || "").split(",");
 	n.forEach((e) => {
@@ -8891,19 +9008,31 @@ function np(e) {
 		}
 	});
 }
-function rp() {
-	document.querySelectorAll("[data-query-block]").forEach((e) => {
-		tp.has(e.id) && np(e);
+var vp = /* @__PURE__ */ new Map();
+function yp(e, t) {
+	let n = [...e.querySelectorAll("[data-variant-panel]")];
+	n.some((e) => e.dataset.variantPanel === t) && (n.forEach((e) => {
+		e.hidden = e.dataset.variantPanel !== t;
+	}), e.querySelectorAll("[data-variant]").forEach((e) => e.setAttribute("aria-pressed", String(e.dataset.variant === t))));
+}
+function bp() {
+	document.querySelectorAll("[data-variant-card]").forEach((e) => {
+		vp.has(e.dataset.variantCard) && yp(e, vp.get(e.dataset.variantCard));
 	});
 }
-function ip(e, t) {
+function xp() {
+	document.querySelectorAll("[data-query-block]").forEach((e) => {
+		gp.has(e.id) && _p(e);
+	});
+}
+function Sp(e, t) {
 	let n = {
 		expanded: [],
-		...tp.get(e.id) ?? {}
+		...gp.get(e.id) ?? {}
 	};
-	t(n), tp.set(e.id, n), np(e), Zf();
+	t(n), gp.set(e.id, n), _p(e), fp();
 }
-function ap() {
+function Cp() {
 	let e = document.querySelector("[data-project-search]");
 	if (!e) return;
 	let t = e.value.trim().toLocaleLowerCase(), n = 0;
@@ -8913,18 +9042,18 @@ function ap() {
 	let r = document.querySelector("[data-search-empty]");
 	r && (r.hidden = !t || n > 0);
 }
-function op() {
+function wp() {
 	let e = document.querySelector("[data-number-preference]"), t = document.querySelector("[data-density-preference]");
-	e && (e.value = Nf.get("numbers", "full")), t && (t.value = Nf.get("density", "comfortable")), document.querySelectorAll("[data-theme-input]").forEach((e) => {
-		e.checked = e.value === Lf();
+	e && (e.value = qf.get("numbers", "full")), t && (t.value = qf.get("density", "comfortable")), document.querySelectorAll("[data-theme-input]").forEach((e) => {
+		e.checked = e.value === Qf();
 	});
 }
-function sp() {
-	Ff || (Ff = !0, requestAnimationFrame(() => {
-		Ff = !1, Id(), pf(), ep(), Zf(), Uf(), rp(), ap();
+function Tp() {
+	Xf || (Xf = !0, requestAnimationFrame(() => {
+		Xf = !1, Ud(), Cf(), bp(), hp(), fp(), ip(), xp(), Cp();
 	}));
 }
-function cp(e, t = !1) {
+function Ep(e, t = !1) {
 	let n = e.querySelector("[data-provider-switch]")?.value;
 	if (!n) return;
 	e.querySelectorAll("[data-provider-panel]").forEach((e) => {
@@ -8942,19 +9071,19 @@ function cp(e, t = !1) {
 	let i = e.querySelector("[data-provider-timezone]"), a = [...e.querySelectorAll("[data-provider-panel]")].find((e) => e.dataset.providerPanel === n);
 	i && t && a?.dataset.defaultTimezone && (i.value = a.dataset.defaultTimezone);
 }
-function lp() {
+function Dp() {
 	let e = document.querySelector("[data-preference-status]");
-	e && (e.textContent = Q("Preference saved in this browser."));
+	e && (e.textContent = Q(Uf ? "Preference saved to your account." : "Preference saved in this browser."));
 }
-function up() {
+function Op() {
 	let e = yd(window.location.hash);
 	if (!e || e.tagName === "DIALOG") return;
 	let t = e.closest("details");
 	t && !t.open && (t.open = !0);
-	let n = Ld(e);
+	let n = Wd(e);
 	if (e.matches("[data-query-panel]")) {
 		let t = e.closest("[data-query-block]"), n = e.closest("[data-query-source-panel]");
-		t && n && ip(t, (t) => {
+		t && n && Sp(t, (t) => {
 			t.source = n.dataset.querySourcePanel, t.view = e.dataset.queryPanel;
 		});
 	}
@@ -8967,11 +9096,11 @@ function up() {
 	};
 	n || e.closest("[data-group-body]") ? requestAnimationFrame(() => requestAnimationFrame(r)) : r();
 }
-window.addEventListener("hashchange", up);
-function dp() {
-	Rf(), op(), Id(), _f(), document.querySelectorAll("dialog[data-open-on-load]").forEach((e) => {
+window.addEventListener("hashchange", Op);
+function kp() {
+	Jf(), $f(), wp(), Ud(), Df(), document.querySelectorAll("dialog[data-open-on-load]").forEach((e) => {
 		e.open || e.showModal();
-	}), up(), document.querySelector("[data-validation-errors]")?.focus(), document.querySelectorAll("[data-provider-form]").forEach((e) => cp(e)), sp();
+	}), Op(), document.querySelector("[data-validation-errors]")?.focus(), document.querySelectorAll("[data-provider-form]").forEach((e) => Ep(e)), Tp();
 }
 document.addEventListener("click", (e) => {
 	let t = e.target.closest("[data-copy-error-reference]");
@@ -8992,8 +9121,8 @@ document.addEventListener("click", (e) => {
 	n && document.getElementById(n.dataset.dialogOpen)?.showModal();
 	let r = e.target.closest("[data-dialog-close]");
 	if (r && r.closest("dialog")?.close(), e.target.closest("[data-theme-cycle]")) {
-		let e = Lf();
-		Rf(e === "system" ? jf.dataset.theme === "light" ? "dark" : "light" : {
+		let e = Qf();
+		$f(e === "system" ? Vf.dataset.theme === "light" ? "dark" : "light" : {
 			light: "dark",
 			dark: "system"
 		}[e], !0);
@@ -9006,32 +9135,34 @@ document.addEventListener("click", (e) => {
 			r?.data.datasets[e] && (r.setDatasetVisibility(e, t), r.update("none"));
 		});
 	}
-	let a = e.target.closest("[data-query-block]"), o = e.target.closest("[data-query-view]"), s = e.target.closest("[data-query-source]"), c = e.target.closest("[data-query-more]");
-	if (a && o && ip(a, (e) => {
-		e.view = o.dataset.queryView;
-	}), a && s && ip(a, (e) => {
-		e.source = s.dataset.querySource;
-	}), a && c) {
-		let e = c.closest("[data-query-panel]");
-		ip(a, (t) => {
+	let a = e.target.closest("[data-variant]"), o = a?.closest("[data-variant-card]");
+	o && (vp.set(o.dataset.variantCard, a.dataset.variant), yp(o, a.dataset.variant), Tp());
+	let s = e.target.closest("[data-query-block]"), c = e.target.closest("[data-query-view]"), l = e.target.closest("[data-query-source]"), u = e.target.closest("[data-query-more]");
+	if (s && c && Sp(s, (e) => {
+		e.view = c.dataset.queryView;
+	}), s && l && Sp(s, (e) => {
+		e.source = l.dataset.querySource;
+	}), s && u) {
+		let e = u.closest("[data-query-panel]");
+		Sp(s, (t) => {
 			t.expanded = t.expanded.includes(e.id) ? t.expanded.filter((t) => t !== e.id) : [...t.expanded, e.id];
-		}), c.getAttribute("aria-expanded") === "false" && c.scrollIntoView({ block: "nearest" });
+		}), u.getAttribute("aria-expanded") === "false" && u.scrollIntoView({ block: "nearest" });
 	}
-	let l = e.target.closest("[data-row-href]");
-	l && !e.target.closest("a, button, input, select, label") && !window.getSelection()?.toString() && (e.metaKey || e.ctrlKey ? window.open(l.dataset.rowHref, "_blank", "noopener") : window.location.assign(l.dataset.rowHref));
-	let u = e.target.closest("[data-two-factor-toggle]");
-	if (u) {
-		let e = u.closest("form"), t = e.querySelector("[data-recovery-field]"), n = e.querySelector("[data-authenticator-field]"), r = t.hidden;
-		t.hidden = !r, n.hidden = r, t.querySelector("input").disabled = !r, n.querySelector("input").disabled = r, t.querySelector("input").required = r, n.querySelector("input").required = !r, u.textContent = Q(r ? "Use an authenticator code" : "Use a recovery code"), (r ? t : n).querySelector("input").focus();
+	let d = e.target.closest("[data-row-href]");
+	d && !e.target.closest("a, button, input, select, label") && !window.getSelection()?.toString() && (e.metaKey || e.ctrlKey ? window.open(d.dataset.rowHref, "_blank", "noopener") : window.location.assign(d.dataset.rowHref));
+	let f = e.target.closest("[data-two-factor-toggle]");
+	if (f) {
+		let e = f.closest("form"), t = e.querySelector("[data-recovery-field]"), n = e.querySelector("[data-authenticator-field]"), r = t.hidden;
+		t.hidden = !r, n.hidden = r, t.querySelector("input").disabled = !r, n.querySelector("input").disabled = r, t.querySelector("input").required = r, n.querySelector("input").required = !r, f.textContent = Q(r ? "Use an authenticator code" : "Use a recovery code"), (r ? t : n).querySelector("input").focus();
 	}
 	document.querySelectorAll(".account-menu[open], .range-picker[open], .view-menu[open]").forEach((t) => {
 		t.contains(e.target) || (t.open = !1);
 	});
 }), document.addEventListener("change", (e) => {
 	let t = e.target;
-	t.matches("[data-theme-input]") && (Rf(t.value, !0), lp()), t.matches("[data-number-preference]") && (Nf.set("numbers", t.value), Uf(), lp()), t.matches("[data-density-preference]") && (Nf.set("density", t.value), jf.dataset.density = t.value, sp(), lp()), t.matches("[data-provider-switch]") && cp(t.closest("form"), !0), t.matches("[data-auto-submit]") && t.form.requestSubmit();
+	t.matches("[data-theme-input]") && ($f(t.value, !0), Dp()), t.matches("[data-number-preference]") && (qf.set("numbers", t.value), ip(), Dp()), t.matches("[data-density-preference]") && (qf.set("density", t.value), Vf.dataset.density = t.value, Tp(), Dp()), t.matches("[data-provider-switch]") && Ep(t.closest("form"), !0), t.matches("[data-auto-submit]") && t.form.requestSubmit();
 }), document.addEventListener("input", (e) => {
-	e.target.matches("[data-project-search]") && ap();
+	e.target.matches("[data-project-search]") && Cp();
 }), document.addEventListener("submit", (e) => {
 	let t = e.target;
 	if (t.dataset.confirm && !window.confirm(t.dataset.confirm)) {
@@ -9069,28 +9200,31 @@ document.addEventListener("click", (e) => {
 	document.querySelectorAll("button[aria-busy=\"true\"]").forEach((e) => {
 		e.disabled = !1, e.removeAttribute("aria-busy");
 	});
-}), new MutationObserver(sp).observe(document.body, {
+}), new MutationObserver(Tp).observe(document.body, {
 	childList: !0,
 	subtree: !0,
 	attributes: !0,
 	attributeFilter: ["data-chart-config"]
-}), document.addEventListener("livewire:navigated", dp), document.addEventListener("livewire:init", () => {
-	window.Livewire.hook("morphed", sp);
-}), Vd(sp), dp();
-function fp() {
+}), document.addEventListener("livewire:navigated", kp), document.addEventListener("livewire:init", () => {
+	window.Livewire.hook("morphed", Tp);
+}), Jd(Tp, (e, t) => Gf({ folded: {
+	project: e,
+	groups: t
+} })), kp();
+function Ap() {
 	document.querySelectorAll("[data-resource-search]").forEach((e) => {
 		e.oninput = () => document.querySelectorAll("[data-resource-row]").forEach((t) => {
 			t.hidden = !t.textContent.toLowerCase().includes(e.value.toLowerCase());
 		});
 	}), document.querySelectorAll("[data-provider-search]").forEach((e) => {
-		e.oninput = () => Af(document, e.value), e.value && Af(document, e.value);
+		e.oninput = () => Bf(document, e.value), e.value && Bf(document, e.value);
 	});
 }
-document.addEventListener("DOMContentLoaded", fp), document.addEventListener("livewire:navigated", fp), md(), Of(Q);
-function pp() {
+document.addEventListener("DOMContentLoaded", Ap), document.addEventListener("livewire:navigated", Ap), md(), Rf(Q);
+function jp() {
 	document.querySelectorAll("select[data-submit-on-change]").forEach((e) => e.form?.classList.add("is-enhanced"));
 }
 document.addEventListener("change", (e) => {
 	let t = e.target instanceof HTMLSelectElement && e.target.matches("[data-submit-on-change]") ? e.target : null;
 	t?.form && t.form.requestSubmit();
-}), document.addEventListener("DOMContentLoaded", pp), document.addEventListener("livewire:navigated", pp);
+}), document.addEventListener("DOMContentLoaded", jp), document.addEventListener("livewire:navigated", jp);

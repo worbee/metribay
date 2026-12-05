@@ -11,10 +11,49 @@ Chart.register(LineController, LineElement, PointElement, BarController, BarElem
 
 const root = document.documentElement;
 const charts = new Set();
+// Signed in, theme, number format and spacing are saved on the account (rendered by the page head); this
+// browser's storage is the fallback for signed-out pages and is copied to the account once.
+const account = window.metribayPreferences ?? null;
+const ACCOUNT_KEYS = ['theme', 'numbers', 'density'];
+function savePreferences(values) {
+    if (!account?.url) return Promise.resolve(false);
+    const token = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+    return fetch(account.url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' }, body: JSON.stringify(values) })
+        .then(response => response.ok).catch(() => false);
+}
+function remember(key, value) {
+    if (!account) return;
+    account.values[key] = value;
+    if (!account.chosen.includes(key)) account.chosen.push(key);
+}
 const storage = {
-    get(key, fallback) { try { return localStorage.getItem(`metribay.${key}`) || fallback; } catch { return fallback; } },
-    set(key, value) { try { localStorage.setItem(`metribay.${key}`, value); } catch { /* Preferences remain usable for this page when storage is unavailable. */ } },
+    get(key, fallback) {
+        if (account && ACCOUNT_KEYS.includes(key) && account.chosen.includes(key)) return account.values[key];
+        try { return localStorage.getItem(`metribay.${key}`) || fallback; } catch { return fallback; }
+    },
+    set(key, value) {
+        try { localStorage.setItem(`metribay.${key}`, value); } catch { /* Preferences remain usable for this page when storage is unavailable. */ }
+        if (account && ACCOUNT_KEYS.includes(key)) {
+            remember(key, value);
+            savePreferences({ [key]: value });
+        }
+    },
 };
+// Choices made in this browser before they moved to the account are copied there once.
+function adoptBrowserPreferences() {
+    if (!account) return;
+    const allowed = { theme: ['light', 'dark', 'system'], numbers: ['full', 'compact'], density: ['comfortable', 'compact'] };
+    const values = {};
+    for (const key of ACCOUNT_KEYS) {
+        if (account.chosen.includes(key)) continue;
+        let value = null;
+        try { value = localStorage.getItem(`metribay.${key}`); } catch { /* Nothing to copy. */ }
+        if (value && allowed[key].includes(value)) values[key] = value;
+    }
+    if (Object.keys(values).length === 0) return;
+    for (const [key, value] of Object.entries(values)) remember(key, value);
+    savePreferences(values);
+}
 const media = window.matchMedia('(prefers-color-scheme: dark)');
 let scheduled = false;
 let i18n = {};
@@ -455,7 +494,8 @@ function destroyChart(chart) {
 function syncCharts() {
     for (const chart of charts) if (!chart.canvas?.isConnected) destroyChart(chart);
     document.querySelectorAll('canvas[data-metric-chart]').forEach(canvas => {
-        if (canvas.closest('[data-group-body][hidden]')) return;
+        // Charts behind a closed group or an unselected source pill are drawn when they are shown.
+        if (canvas.closest('[hidden]')) return;
         const chartConfig = canvas.closest('[data-chart-container]').dataset.chartConfig;
         const signature = `${chartConfig}|${root.dataset.theme}|${root.dataset.density}`;
         const existing = Chart.getChart(canvas);
@@ -509,6 +549,15 @@ function showQueries(block) {
         }
     });
 }
+// Source pills on a chart: the choice survives the hourly refresh, which re-renders the card.
+const variantState = new Map();
+function showVariant(card, key) {
+    const panels = [...card.querySelectorAll('[data-variant-panel]')];
+    if (!panels.some(panel => panel.dataset.variantPanel === key)) return;
+    panels.forEach(panel => { panel.hidden = panel.dataset.variantPanel !== key; });
+    card.querySelectorAll('[data-variant]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.variant === key)));
+}
+function syncVariants() { document.querySelectorAll('[data-variant-card]').forEach(card => { if (variantState.has(card.dataset.variantCard)) showVariant(card, variantState.get(card.dataset.variantCard)); }); }
 function syncQueries() { document.querySelectorAll('[data-query-block]').forEach(block => { if (queryState.has(block.id)) showQueries(block); }); }
 function updateQueries(block, change) {
     const state = { expanded: [], ...(queryState.get(block.id) ?? {}) };
@@ -543,6 +592,7 @@ function queueSync() {
         scheduled = false;
         applyGroupCollapse();
         renderProjectViews();
+        syncVariants();
         syncCharts();
         syncChannelCharts();
         syncNumbers();
@@ -579,7 +629,7 @@ function syncProviderForm(form, changed = false) {
 
 function announcePreference() {
     const status = document.querySelector('[data-preference-status]');
-    if (status) status.textContent = t('Preference saved in this browser.');
+    if (status) status.textContent = account ? t('Preference saved to your account.') : t('Preference saved in this browser.');
 }
 
 // A linked event may sit in a collapsed bundle: open it, bring it into view and mark it briefly.
@@ -615,6 +665,7 @@ function revealTarget() {
 window.addEventListener('hashchange', revealTarget);
 
 function initialize() {
+    adoptBrowserPreferences();
     applyTheme();
     syncPreferences();
     applyGroupCollapse();
@@ -665,6 +716,13 @@ document.addEventListener('click', event => {
             chart.setDatasetVisibility(index, visible);
             chart.update('none');
         });
+    }
+    const variant = event.target.closest('[data-variant]');
+    const variantCard = variant?.closest('[data-variant-card]');
+    if (variantCard) {
+        variantState.set(variantCard.dataset.variantCard, variant.dataset.variant);
+        showVariant(variantCard, variant.dataset.variant);
+        queueSync();
     }
     const queryBlock = event.target.closest('[data-query-block]');
     const queryView = event.target.closest('[data-query-view]');
@@ -739,7 +797,7 @@ window.addEventListener('pageshow', () => {
 new MutationObserver(queueSync).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-chart-config'] });
 document.addEventListener('livewire:navigated', initialize);
 document.addEventListener('livewire:init', () => { window.Livewire.hook('morphed', queueSync); });
-setupGroupCollapse(queueSync);
+setupGroupCollapse(queueSync, (project, groups) => savePreferences({ folded: { project, groups } }));
 initialize();
 
 function setupSourceForms() {

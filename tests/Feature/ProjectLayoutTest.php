@@ -99,7 +99,7 @@ class ProjectLayoutTest extends TestCase
         $this->assertFalse($groups[0]['compact']);
     }
 
-    public function test_several_sources_get_labelled_charts_and_pending_sources_add_none(): void
+    public function test_several_sources_share_one_chart_per_metric_and_pending_sources_add_none(): void
     {
         [$group] = ProjectLayout::rows([
             $this->fake(1, 'github', ['commits', 'prs_merged', 'loc_changed', 'open_issues']),
@@ -107,9 +107,59 @@ class ProjectLayoutTest extends TestCase
             $this->fake(3, 'azure_devops', ['commits', 'prs_merged', 'pipeline_runs_succeeded', 'pipeline_runs_failed', 'open_issues'], [], null),
         ])[0];
         $this->assertCount(3, $group['sources']);
-        $this->assertSame([1, 2], array_values(array_unique(array_map(fn ($card) => $card['source']['id'], $group['cards']))));
-        $this->assertSame(['github 1', 'github 2'], array_slice(array_map(fn ($card) => $card['label'], $group['cards']), 0, 2));
+        $this->assertSame(['commits', 'prs_merged', 'loc_changed', 'open_issues'], array_map(fn ($card) => $card['metric']['key'], $group['cards']));
+        // Commits of two repositories add up; the All pill comes first and the chart opens on it.
+        $commits = $group['cards'][0];
+        $this->assertSame([['all', 'All'], ['1', 'github 1'], ['2', 'github 2']], array_map(fn ($variant) => [$variant['key'], $variant['label']], $commits['variants']));
+        $this->assertSame(['sum', 0, 2.0], [$commits['rule'], $commits['default'], $commits['metric']['value']]);
         $this->assertSame([], $group['lines']);
+    }
+
+    public function test_the_same_visits_from_two_tools_are_never_added_up(): void
+    {
+        $ga4 = $this->fake(1, 'ga4', ['visits', 'visitors']);
+        $plausible = $this->fake(2, 'plausible', ['visits', 'visitors']);
+        // Plausible has the longer history, so the chart opens on it; Google Analytics stays one click away.
+        $plausible['metrics'][0]['coverage'] = ['known' => 30, 'total' => 30];
+        $ga4['metrics'][0]['coverage'] = ['known' => 12, 'total' => 30];
+        $visits = ProjectLayout::rows([$ga4, $plausible])[0][0]['cards'][0];
+        $this->assertSame(['pick', 1], [$visits['rule'], $visits['default']]);
+        $this->assertSame(['Google Analytics 4', 'Plausible'], array_column($visits['variants'], 'label'));
+        $this->assertSame(2, $visits['source']['id']);
+
+        // Two websites in one tool are separate audiences: visits add up, unique visitors never do.
+        $site = $this->fake(1, 'umami', ['visits', 'visitors']);
+        $app = $this->fake(2, 'umami', ['visits', 'visitors']);
+        [$visits, $visitors] = ProjectLayout::rows([$site, $app])[0][0]['cards'];
+        $this->assertSame(['sum', 'all'], [$visits['rule'], $visits['variants'][0]['key']]);
+        $this->assertSame('pick', $visitors['rule']);
+    }
+
+    public function test_values_that_cannot_be_added_open_on_the_source_with_the_most_clicks(): void
+    {
+        $google = $this->fake(1, 'gsc', ['clicks', 'impressions', 'indexed_pages']);
+        $bing = $this->fake(2, 'bing', ['clicks', 'impressions', 'indexed_pages']);
+        $bing['metrics'][0]['value'] = 40.0;
+        $cards = ProjectLayout::rows([$google, $bing])[0][0]['cards'];
+        $indexed = collect($cards)->firstWhere('metric.key', 'indexed_pages');
+        $this->assertSame(['never', 1, ['1', '2']], [$indexed['rule'], $indexed['default'], array_column($indexed['variants'], 'key')]);
+        $clicks = collect($cards)->firstWhere('metric.key', 'clicks');
+        $this->assertSame(['All', 'Google Search Console', 'Bing Webmaster Tools'], array_column($clicks['variants'], 'label'));
+        $this->assertSame(41.0, $clicks['metric']['value']);
+    }
+
+    public function test_a_day_one_source_has_not_reported_is_a_gap_in_the_total(): void
+    {
+        $day = fn (?float $one, ?float $two): array => [['date' => '2026-11-01', 'value' => $one, 'partial' => false], ['date' => '2026-11-02', 'value' => $two, 'partial' => false]];
+        $sum = ProjectLayout::sum([
+            ['key' => 'clicks', 'value' => 5.0, 'previous' => 2.0, 'series' => $day(2.0, 3.0), 'previous_series' => $day(1.0, 1.0)],
+            ['key' => 'clicks', 'value' => 4.0, 'previous' => null, 'series' => $day(null, 4.0), 'previous_series' => $day(null, null)],
+        ]);
+        $this->assertSame([null, 7.0], array_column($sum['series'], 'value'));
+        $this->assertSame([9.0, null, null], [$sum['value'], $sum['previous'], $sum['change']]);
+        $this->assertSame(['known' => 1, 'total' => 2], $sum['coverage']);
+        // Revenue in two currencies is not added up.
+        $this->assertNull(ProjectLayout::sum([['value' => 1.0, 'context' => ['currency' => 'EUR']], ['value' => 1.0, 'context' => ['currency' => 'USD']]]));
     }
 
     public function test_polarity_quality_and_units(): void

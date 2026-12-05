@@ -1,5 +1,5 @@
 <section class="settings-section" aria-labelledby="preferences-heading">
-    <div class="section-intro"><h2 id="preferences-heading">{{ __('Appearance') }}</h2><p>{{ __('Saved on this device. Changes apply immediately.') }}</p></div>
+    <div class="section-intro"><h2 id="preferences-heading">{{ __('Appearance') }}</h2><p>{{ __('Saved to your account, so every device you sign in on uses them. Changes apply immediately.') }}</p></div>
     <div class="form-stack form-width">
         <fieldset class="theme-fieldset"><legend>{{ __('Color theme') }}</legend><div class="theme-options">
             <label class="theme-option"><input type="radio" name="color-theme" value="light" data-theme-input><span class="theme-preview preview-light"><i></i><i></i><i></i></span><span>{{ __('Light') }}</span></label>

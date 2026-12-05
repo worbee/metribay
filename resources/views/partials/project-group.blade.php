@@ -19,7 +19,16 @@
                 <button type="button" class="group-toggle" data-group-toggle aria-expanded="true" aria-controls="{{ $bodyId }}" data-label-expanded="{{ __('Collapse :group', ['group' => $groupTitle]) }}" data-label-collapsed="{{ __('Expand :group', ['group' => $groupTitle]) }}">@include('metribay::partials/icon',['name'=>'chevron'])<span class="sr-only">{{ __('Collapse :group', ['group' => $groupTitle]) }}</span></button>
                 @endif
                 <h2 id="{{ $groupId }}-heading">{{ $groupTitle }}</h2>
+                @if($customising ?? false)
+                <span class="move-buttons">
+                    <button type="button" class="icon-button" wire:click="moveGroup('{{ $group['key'] }}', -1)" @disabled($groupFirst ?? false) aria-label="{{ __('Move :name up', ['name' => $groupTitle]) }}">↑</button>
+                    <button type="button" class="icon-button" wire:click="moveGroup('{{ $group['key'] }}', 1)" @disabled($groupLast ?? false) aria-label="{{ __('Move :name down', ['name' => $groupTitle]) }}">↓</button>
+                </span>
+                @endif
             </div>
+            @if(($customising ?? false) && ($group['hidden_charts'] ?? []))
+            <p class="hidden-chart-list"><span>{{ __('Hidden:') }}</span>@foreach($group['hidden_charts'] as $hiddenChart)<button type="button" class="button button-secondary button-small" wire:click="showChart('{{ $hiddenChart['key'] }}')" aria-label="{{ __('Show :chart chart', ['chart' => $hiddenChart['label']]) }}">+ {{ $hiddenChart['label'] }}</button>@endforeach</p>
+            @endif
             <p class="group-sources">@foreach($group['sources'] as $source)@if(!$loop->first)<span aria-hidden="true">·</span>@endif<span class="group-source" id="source-{{ $source['id'] }}" title="{{ $source['label'] }} · {{ $source['reporting_timezone'] ?? __('Data source reporting timezone') }}@if($source['last_success_at']) · {{ __('Synced :time', ['time' => $source['last_success_at']]) }}@endif">{{ $providerNames[$source['kind']] ?? $source['kind'] }}@if($multiple && $group['key'] !== 'page_speed') · {{ $source['label'] }}@endif @if(!$source['enabled'])<span class="quiet-tag">{{ __('Paused') }}</span>@elseif($source['status'] === 'pending')<span class="quiet-tag">{{ __('Importing') }}</span>@elseif($source['status'] === 'failed')<span class="quiet-tag is-warning">{{ __('Needs attention') }}</span>@endif</span>@endforeach</p>
             @if($compact)
             @if($group['lines'])@include('metribay::partials/metric-lines', ['items' => $group['lines'], 'kind' => 'empty', 'inline' => true])@endif
@@ -39,12 +48,12 @@
         @elseif($group['cards'] || $group['lines'] || $zeros || $group['queries'] || ($group['blocks'] ?? []))
         <div class="metric-grid">
             @foreach($group['cards'] as $card)
-                @include($card['size'] === 'strip' ? 'metribay::partials/metric-strip' : 'metribay::partials/metric', ['card' => $card])
+                @include($card['size'] === 'strip' ? 'metribay::partials/metric-strip' : 'metribay::partials/metric', ['card' => $card, 'groupKey' => $group['key'], 'first' => $loop->first, 'last' => $loop->last])
             @endforeach
             @if($group['queries'])@include('metribay::partials/search-queries', ['group' => $group])@endif
             @foreach($group['blocks'] ?? [] as $block)@include('metribay::partials/breakdowns', ['group' => $group, 'block' => $block])@endforeach
-            @if($zeros)@include('metribay::partials/metric-lines', ['items' => $zeros, 'kind' => 'zero'])@endif
-            @if($group['lines'])@include('metribay::partials/metric-lines', ['items' => $group['lines'], 'kind' => 'empty'])@endif
+            @if($zeros)@include('metribay::partials/metric-lines', ['items' => $zeros, 'kind' => 'zero', 'groupKey' => $group['key']])@endif
+            @if($group['lines'])@include('metribay::partials/metric-lines', ['items' => $group['lines'], 'kind' => 'empty', 'groupKey' => $group['key']])@endif
         </div>
         @endif
     </div>

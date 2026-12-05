@@ -9,6 +9,7 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 use Metribay\Core\Contracts\ManagedSources;
 use Metribay\Core\Contracts\WorkspaceAccess;
+use Metribay\Core\Http\Middleware\DemoMode;
 use Metribay\Core\Metrics\Period;
 use Metribay\Core\Metrics\ProjectFindings;
 use Metribay\Core\Metrics\ProjectLayout;
@@ -16,6 +17,8 @@ use Metribay\Core\Metrics\ProjectViews;
 use Metribay\Core\Models\HiddenChart;
 use Metribay\Core\Models\Project;
 use Metribay\Core\Models\ProjectEvent;
+use Metribay\Core\Models\ProjectLayoutItem;
+use Metribay\Core\Models\ProjectView;
 use Metribay\Core\Models\Workspace;
 use Metribay\Core\Services\AudienceBreakdowns;
 use Metribay\Core\Services\DashboardData;
@@ -59,6 +62,85 @@ class ProjectCharts extends Component
 
     #[Locked]
     public bool $monthChecked = false;
+
+    /** Customise mode on All metrics: arrows, sizes and Hide for editors. Changes are shared with the workspace. */
+    public bool $customising = false;
+
+    /**
+     * Group keys as All metrics shows them, so an arrow moves a group past the one beside it.
+     *
+     * @var list<string>
+     */
+    #[Locked]
+    public array $groupOrder = [];
+
+    /**
+     * Chart keys per group as shown.
+     *
+     * @var array<string, list<string>>
+     */
+    #[Locked]
+    public array $chartOrder = [];
+
+    public function customise(bool $on = true): void
+    {
+        $this->customising = $on && $this->mayCustomise();
+    }
+
+    public function moveGroup(string $key, int $by): void
+    {
+        $this->asEditor(function (Project $project) use ($key, $by): void {
+            $order = $this->swapped($this->groupOrder, $key, $by);
+            foreach ($order ?? [] as $position => $group) {
+                $this->store($project, 'group', $group, ['position' => $position + 1]);
+            }
+        });
+    }
+
+    /** Moves a chart earlier (-1) or later (+1) within its group. */
+    public function moveChart(string $group, string $key, int $by): void
+    {
+        $this->asEditor(function (Project $project) use ($group, $key, $by): void {
+            $order = $this->swapped($this->chartOrder[$group] ?? [], $key, $by);
+            foreach ($order ?? [] as $position => $chart) {
+                $this->store($project, 'chart', $chart, ['position' => $position + 1]);
+            }
+        });
+    }
+
+    /** "l" (large chart), "s" (small chart) or "n" (number). */
+    public function sizeChart(string $key, string $size): void
+    {
+        if (! in_array($size, ['l', 's', 'n'], true) || ! $this->isChart($key)) {
+            return;
+        }
+        $this->asEditor(fn (Project $project) => $this->store($project, 'chart', $key, ['size' => $size]));
+    }
+
+    public function hideChart(string $key): void
+    {
+        if ($this->isChart($key)) {
+            $this->asEditor(fn (Project $project) => $this->store($project, 'chart', $key, ['hidden' => true]));
+        }
+    }
+
+    /** Shows a hidden chart again, with every source it had: the whole chart and any source hidden from it. */
+    public function showChart(string $key): void
+    {
+        if (! $this->isChart($key)) {
+            return;
+        }
+        $this->asEditor(function (Project $project) use ($key): void {
+            $this->store($project, 'chart', $key, ['hidden' => false]);
+            HiddenChart::query()->where('project_id', $project->id)->where('metric_key', $key)->delete();
+        });
+    }
+
+    /** Back to the suggested layout for everyone. Saved views and hidden Top queries or breakdowns stay. */
+    public function resetLayout(): void
+    {
+        $this->asEditor(fn (Project $project) => ProjectLayoutItem::query()->where('project_id', $project->id)->delete());
+    }
 
     public function render(): View
     {
@@ -132,7 +214,18 @@ class ProjectCharts extends Component
             }
             unset($source);
             $singleDay = $period->days === 1;
-            $allRows = ProjectLayout::rows($sources, $singleDay);
+            $this->customising = $this->customising && $projectView === 'metrics' && $this->mayCustomise();
+            $layout = ProjectLayoutItem::query()->where('project_id', $project->id)->get()->groupBy('kind')
+                ->map(fn ($items) => $items->keyBy('key')->map(fn (ProjectLayoutItem $item): array => ['position' => $item->position, 'size' => $item->size, 'hidden' => $item->hidden])->all())->all();
+            $allRows = ProjectLayout::rows($sources, $singleDay, null, $layout, $this->customising);
+            $this->groupOrder = [];
+            $this->chartOrder = [];
+            foreach ($allRows as $row) {
+                foreach ($row as $group) {
+                    $this->groupOrder[] = $group['key'];
+                    $this->chartOrder[$group['key']] = array_values(array_unique(array_map(fn (array $card): string => $card['metric']['key'], $group['cards'])));
+                }
+            }
             $present = [];
             foreach ($allRows as $row) {
                 foreach ($row as $group) {
@@ -147,7 +240,7 @@ class ProjectCharts extends Component
                 $present[] = ['key' => 'search', 'title' => ProjectLayout::TITLES['search']];
             }
             $presentKeys = array_column($present, 'key');
-            $rows = $projectView === 'overview' ? [] : ($projectView === 'metrics' ? $allRows : ProjectLayout::rows($sources, $singleDay, $resolved['groups']));
+            $rows = $projectView === 'overview' ? [] : ($projectView === 'metrics' ? $allRows : ProjectLayout::rows($sources, $singleDay, $resolved['groups'], $layout));
             $visibleGroups = $projectView === 'metrics' ? null : [];
             $shownSources = [];
             if (is_array($visibleGroups)) {
@@ -230,8 +323,69 @@ class ProjectCharts extends Component
                 'matchGroups' => $projectView === 'custom' ? implode(',', $resolved['groups']) : '',
                 'projectSearchView' => $searchView,
                 'showProjectSearch' => $projectView === 'metrics' || in_array('search', $resolved['groups'], true),
+                'customising' => $this->customising, 'mayCustomise' => $projectView === 'metrics' && $this->mayCustomise(),
+                'savedViews' => ProjectView::query()->where('project_id', $project->id)->orderBy('position')->get()->map(fn (ProjectView $view): array => ['id' => $view->view_key, 'name' => $view->name, 'groups' => $view->groups])->all(),
             ]);
         });
+    }
+
+    private function mayCustomise(): bool
+    {
+        if (DemoMode::enabled() || ! auth()->check()) {
+            return false;
+        }
+
+        return app(WorkspaceAccess::class)->allows(auth()->user(), Workspace::query()->findOrFail($this->workspaceId), 'edit');
+    }
+
+    /** Runs a layout change for an editor in Customise mode, inside the workspace. Last write wins. */
+    private function asEditor(callable $change): void
+    {
+        abort_unless(auth()->check(), 401);
+        $workspace = Workspace::query()->findOrFail($this->workspaceId);
+        abort_unless(app(WorkspaceAccess::class)->allows(auth()->user(), $workspace, 'view'), 404);
+        if (! $this->customising || ! $this->mayCustomise()) {
+            return;
+        }
+        app(WorkspaceContext::class)->run($workspace, fn () => $change(Project::query()->findOrFail($this->projectId)));
+    }
+
+    /**
+     * The list with one item swapped with its neighbour, or null when it cannot move.
+     *
+     * @param  list<string>  $order
+     * @return list<string>|null
+     */
+    private function swapped(array $order, string $key, int $by): ?array
+    {
+        $index = array_search($key, $order, true);
+        if ($index === false || ! in_array($by, [-1, 1], true) || ! isset($order[$index + $by])) {
+            return null;
+        }
+        [$order[$index], $order[$index + $by]] = [$order[$index + $by], $order[$index]];
+
+        return $order;
+    }
+
+    private function isChart(string $key): bool
+    {
+        return in_array($key, array_merge(...array_values(ProjectLayout::GROUPS)), true);
+    }
+
+    /** @param array<string, mixed> $values */
+    private function store(Project $project, string $kind, string $key, array $values): void
+    {
+        $item = ProjectLayoutItem::query()->firstOrNew(['project_id' => $project->id, 'kind' => $kind, 'key' => $key]);
+        $item->fill($values);
+        // A row that no longer changes anything is removed, so the suggested layout applies again.
+        if ($item->position === null && $item->size === null && ! $item->hidden) {
+            if ($item->exists) {
+                $item->delete();
+            }
+
+            return;
+        }
+        $item->save();
     }
 
     /**

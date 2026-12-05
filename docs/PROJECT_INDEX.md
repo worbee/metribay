@@ -1,0 +1,52 @@
+# Project index
+
+Status: built on branch `feature/project-index-redesign` (2026-12-05), not released. The decisions behind it were agreed with Rob in December 2026.
+
+The project index is a workspace's home page. It answers "is anything unusual, and where?" for every project at once, and leads to each project page ([PROJECT_PAGE.md](PROJECT_PAGE.md)).
+
+## Cards and table
+
+- **Cards** (default for up to three projects): one card per project, with up to nine metric boxes (`ProjectIndex::CARD_METRICS`), each holding the value, the change, a sparkline and a tag for the latest unusual day (**High · 15 Nov**, **Low · …**, **Down · …** for uptime). Beside the boxes a soft panel shows **Recent findings** (the project Overview's findings, or *Nothing unusual in the last N days*), **Where visits came from** (one stacked share bar with a legend of channels and percentages) and **Top pages** (top three landing pages), then the suggestion box. Other panels with nothing to show are left out. Sparklines on cards are 48 px tall with a baseline; runs of missing days are shaded (not the trailing day that has not reported yet). Below the projects, a dashed **Add another project** link (editors) and a key: usual days, high (accent dot), low or monitor down (amber dot), no data.
+- **Table** (default from four projects): one row per project with up to six metric columns (`ProjectIndex::MAX_COLUMNS`). From seven days, a **Last :count days** column draws one tick per day (up to 30) and names the latest unusual day ("Visits high on 27 Nov · 4 unusual days"). An **All projects** row on top adds up each column across projects and shows how many monitors are up.
+- Each viewer picks **Cards** or **Table**; the choice is saved on their account (`layout` preference: `auto`, `cards`, `table`). `auto` follows the number of projects. The public demo keeps it in the session.
+- On phones (< 760 px) table rows and the totals row become stacked blocks without sparklines or the day column; cards keep two metric boxes per row and put the side panels below.
+
+## Calm sparklines and unusual days
+
+Sparklines are a neutral grey line; colour appears only as a dot on an unusual day. Page speed (0–100) and uptime (95–100 %) use a fixed scale so lines compare between projects.
+
+Rules (`Metrics\UnusualDays`):
+
+- A day is **high** when it is at least twice the usual day, and **low** when it is half of it or less. The usual day is the median of the 14 days before it; at least 10 of them must be known. Unknown days are never counted as zero.
+- A **volume floor** keeps small numbers quiet: a high day needs at least the floor, a low day a usual day of at least the floor. The default is 100 for every metric (`UnusualDays::DEFAULT_FLOOR`). Editors override it per metric under **Unusual days** in project settings (`projects.display.floors`; only values other than 100 are stored).
+- Uptime has its own rule: a day below 99.5 % is **down**.
+- Snapshot values (open issues, indexed pages, published URLs, page speed) are not marked.
+- Summed columns are marked on the sum. Over more than 60 days a sparkline point is marked when any day it covers is.
+
+## Order, card metrics and columns (Customise)
+
+Editors press **Customise** to change the index for everyone in the workspace; viewers and the read-only demo do not see it.
+
+- Projects move with ↑ / ↓. The order is stored on `projects.position` once someone moves a project; until then projects are sorted by name. A project added later comes last until it is moved.
+- On cards, metric boxes move with ← / → and are removed with ✕; **Add a metric** offers the project's other metrics. Stored per project in `projects.display.cards`.
+- In the table, columns move and are removed the same way, and **Add a column** offers the other metrics any project reports. Stored per workspace in `workspaces.overview_columns`.
+- **Reset to suggested** (with confirmation) clears the order, every project's card metrics and the columns. **Done** leaves Customise.
+- Concurrent edits: the last write wins.
+
+## Suggestions
+
+Each card can show one next step, phrased by what it shows rather than by provider (`Services\ProjectSuggestions`): first data source for a new project; for a project with a domain, visits, search, uptime and page speed when missing; release downloads for a GitHub repository. Its button opens **Add data source** at the matching provider group. **Not now** dismisses it for the project (`dismissed_suggestions`), and the next one takes its place. Search tracking a host already runs (Cloud's SEO) counts as search, and a project whose data comes only from the host never gets the first-source step.
+
+## Preferences on the account
+
+Theme, number format (`full` / `compact`), spacing (`comfortable` / `compact`), cards or table, and folded project groups are saved on the user (`users.preferences`, `Services\UserPreferences`, POST `/preferences`) so they follow a person across devices. Choices made in a browser before this are copied to the account once. Signed-out pages keep using browser storage.
+
+## Data rules
+
+Unchanged from the overview: unknown stays "—" and never 0, missing days are gaps, partial days are marked, visitors are never summed, and two tools measuring the same visits are never added up.
+
+## Implementation
+
+- `Livewire\Dashboard` (actions `setLayout`, `customise`, `moveProject`, `editCard`, `editColumn`, `resetLayout`, `dismissSuggestion`; every write checks edit access and demo mode), `Services\ProjectIndex`, `Services\DashboardData::strip()`.
+- Views: `components/overview`, `partials/overview-cards`, `partials/card-metric`, `partials/overview-table`, `partials/unusual-strip`, `partials/sparkline`.
+- Tests: `tests/Feature/ProjectIndexTest.php`, `tests/Feature/OverviewTest.php`, `tests/Feature/CalmChartsTest.php`, `tests/Feature/UserPreferencesTest.php`, `tests/Unit/UnusualDaysTest.php`.

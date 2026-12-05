@@ -1,4 +1,4 @@
-<div data-hourly-refresh data-group-scope data-viewer-id="{{ auth()->id() }}" data-workspace-id="{{ $workspace->id }}" data-project-id="{{ $project->id }}" data-group-keys="{{ implode(',', array_keys(\Metribay\Core\Metrics\ProjectLayout::GROUPS)) }}">
+<div data-hourly-refresh data-group-scope data-viewer-id="{{ auth()->id() }}" data-workspace-id="{{ $workspace->id }}" data-project-id="{{ $project->id }}" data-group-keys="{{ implode(',', array_keys(\Metribay\Core\Metrics\ProjectLayout::GROUPS)) }}" @auth data-folded="{{ json_encode(\Metribay\Core\Services\UserPreferences::folded(auth()->user(), $project->id)) }}" @endauth>
 @php
     $hideAction = ($canEdit ?? false) ? route('metribay.charts.hide', ['workspace'=>$workspace->slug,'project'=>$project->id]) : null;
     $settingsUrl = route('metribay.projects.edit',['workspace'=>$workspace->slug,'project'=>$project->id]);
@@ -76,12 +76,26 @@
 @if(($showProjectSearch ?? false) && is_string($projectSearchView ?? null))
 @include($projectSearchView, ['searchOverview' => false])
 @endif
+@if($unlinkedGroups || (($mayCustomise ?? false) && !$customising))
+<div class="group-tools">
 @if($unlinkedGroups)<nav class="group-nav" aria-label="{{ __('Groups') }}">@foreach($unlinkedGroups as $group)<a href="#group-{{ $group['key'] }}">{{ __($group['title']) }}</a>@endforeach</nav>@endif
+@if(($mayCustomise ?? false) && !$customising)<button type="button" class="button button-secondary button-small" wire:click="customise(true)">{{ __('Customise') }}</button>@endif
+</div>
+@endif
+@if(($mayCustomise ?? false) && $customising)
+<div class="edit-bar" role="region" aria-label="{{ __('Customise this project page') }}">
+    <p><strong>{{ __('Customising') }}</strong> {{ __('Saved for everyone in this workspace. Only editors can change it.') }}</p>
+    <div class="edit-bar-actions">
+        <button type="button" class="button button-quiet button-small" wire:click="resetLayout" wire:confirm="{{ __('Go back to the suggested layout of this project page for everyone in this workspace?') }}">{{ __('Reset to suggested') }}</button>
+        <button type="button" class="button button-primary button-small" wire:click="customise(false)">{{ __('Done') }}</button>
+    </div>
+</div>
+@endif
 <p class="group-recovery" data-group-recovery hidden><button type="button" data-group-expand-all>{{ __('Expand all') }}</button></p>
 <div class="project-groups">
 @forelse ($rows as $row)
 @if(count($row) > 1)<div class="group-pair">@endif
-@foreach($row as $group)@include('metribay::partials/project-group', ['group' => $group])@endforeach
+@foreach($row as $group)@include('metribay::partials/project-group', ['group' => $group, 'groupFirst' => $loop->parent->first && $loop->first, 'groupLast' => $loop->parent->last && $loop->last])@endforeach
 @if(count($row) > 1)</div>@endif
 @empty
 @if(($showProjectSearch ?? false) && is_string($projectSearchView ?? null) && $projectView !== 'metrics')

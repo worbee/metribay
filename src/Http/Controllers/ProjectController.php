@@ -14,10 +14,14 @@ use Illuminate\Validation\ValidationException;
 use Metribay\Core\Contracts\Entitlements;
 use Metribay\Core\Contracts\ManagedSources;
 use Metribay\Core\Contracts\WorkspaceAccess;
+use Metribay\Core\Metrics\MetricRegistry;
+use Metribay\Core\Metrics\UnusualDays;
 use Metribay\Core\Models\Connection;
 use Metribay\Core\Models\HiddenChart;
 use Metribay\Core\Models\Project;
+use Metribay\Core\Models\ProjectLayoutItem;
 use Metribay\Core\Models\Workspace;
+use Metribay\Core\Services\DashboardData;
 use Metribay\Core\Services\DataDeletion;
 use Metribay\Core\Services\ProjectConfiguration;
 use Metribay\Core\Services\ProjectTransfer;
@@ -60,10 +64,42 @@ class ProjectController
         $project = Project::query()->with(['sources' => fn ($query) => $query->with('connection')->orderBy('label')])->whereKey($request->route('project'))->firstOrFail();
 
         $hiddenCharts = HiddenChart::query()->with('source')->where('project_id', $project->id)->orderBy('id')->get();
+        $layoutHidden = ProjectLayoutItem::query()->where('project_id', $project->id)->where('kind', 'chart')->where('hidden', true)->orderBy('id')->pluck('key')->all();
 
-        return view('metribay::project-settings', ['project' => $project, 'connections' => Connection::query()->orderBy('name')->get(), 'providers' => ProviderCatalog::all(), 'hiddenCharts' => $hiddenCharts,
+        return view('metribay::project-settings', ['project' => $project, 'connections' => Connection::query()->orderBy('name')->get(), 'providers' => ProviderCatalog::all(), 'hiddenCharts' => $hiddenCharts, 'layoutHidden' => $layoutHidden,
             'managedSources' => app(ManagedSources::class)->forProject(app(WorkspaceContext::class)->current(), $project)]
             + $this->workspaceOptions($request));
+    }
+
+    /**
+     * Overview metrics that can be unusual (counts per day, not snapshots), keyed by metric, for one project's sources.
+     *
+     * @return list<string>
+     */
+    public static function floorMetrics(Project $project): array
+    {
+        $reported = $project->sources->flatMap(fn ($source): array => ProviderCatalog::metricKeys($source->kind, $source->config ?? []))->unique()->all();
+
+        return array_values(array_filter(array_values(DashboardData::CATEGORIES), fn (string $key): bool => in_array($key, $reported, true) && ! MetricRegistry::get($key)->snapshot && MetricRegistry::get($key)->unit !== 'percent' && MetricRegistry::get($key)->unit !== 'score'));
+    }
+
+    /** Volume floors for unusual days: a day is marked only when its count (or its usual day, for a low) reaches the floor. */
+    public function floors(Request $request): RedirectResponse
+    {
+        $this->authorize($request);
+        $project = Project::query()->with('sources')->whereKey($request->route('project'))->firstOrFail();
+        $metrics = self::floorMetrics($project);
+        $values = $request->validate(['floors' => ['required', 'array:'.implode(',', $metrics ?: ['none'])], 'floors.*' => ['required', 'integer', 'min:0', 'max:100000000']]);
+        $floors = array_filter(array_map('intval', $values['floors']), fn (int $floor): bool => $floor !== UnusualDays::DEFAULT_FLOOR);
+        $display = is_array($project->display) ? $project->display : [];
+        if ($floors === []) {
+            unset($display['floors']);
+        } else {
+            $display['floors'] = $floors;
+        }
+        $project->forceFill(['display' => $display ?: null])->save();
+
+        return redirect()->to(route('metribay.projects.edit', ['workspace' => app(WorkspaceContext::class)->current()->slug, 'project' => $project->id]).'#unusual-days')->with('status', __('Unusual-day floors saved.'));
     }
 
     /** Moves the project and its history to another workspace the user can edit. */
