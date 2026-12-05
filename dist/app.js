@@ -8455,26 +8455,26 @@ function Qf() {
 	].includes(e) ? e : "system";
 }
 function $f(e = Qf(), t = !1) {
-	[
+	if (![
 		"light",
 		"dark",
 		"system"
-	].includes(e) && (t && qf.set("theme", e), Vf.dataset.theme = e === "system" ? Yf.matches ? "dark" : "light" : e, document.querySelector("meta[name=\"theme-color\"]")?.setAttribute("content", Vf.dataset.theme === "dark" ? "#101925" : "#fafaf7"), document.querySelectorAll("[data-theme-input]").forEach((t) => {
+	].includes(e)) return;
+	t && qf.set("theme", e), Vf.dataset.theme = e === "system" ? Yf.matches ? "dark" : "light" : e, document.querySelector("meta[name=\"theme-color\"]")?.setAttribute("content", Vf.dataset.theme === "dark" ? "#101925" : "#fafaf7");
+	let n = {
+		light: Q("Light"),
+		dark: Q("Dark"),
+		system: Q("System")
+	};
+	document.querySelectorAll("[data-theme-input]").forEach((t) => {
 		t.checked = t.value === e;
-	}), document.querySelectorAll("[data-theme-cycle]").forEach((t) => {
-		let n = e === "system" ? Vf.dataset.theme === "light" ? "dark" : "light" : {
-			light: "dark",
-			dark: "system"
-		}[e], r = {
-			light: Q("Light"),
-			dark: Q("Dark"),
-			system: Q("System")
-		}, i = Q("Theme: :current. Switch to :next.", {
-			current: r[e],
-			next: r[n]
-		});
-		t.title = i, t.setAttribute("aria-label", i), t.dataset.currentTheme = e;
-	}), Tp());
+	}), document.querySelectorAll("[data-theme-menu]").forEach((t) => {
+		t.setAttribute("aria-label", Q("Color theme: :current", { current: n[e] }));
+	}), document.querySelectorAll("[data-theme-choice]").forEach((t) => {
+		t.setAttribute("aria-pressed", String(t.dataset.themeChoice === e));
+	}), document.querySelectorAll("[data-theme-system-hint]").forEach((e) => {
+		e.textContent = Q("Matches this device. Right now, :appearance.", { appearance: n[Vf.dataset.theme] });
+	}), Tp();
 }
 Yf.addEventListener("change", () => {
 	Qf() === "system" && $f();
@@ -9098,7 +9098,7 @@ function Op() {
 }
 window.addEventListener("hashchange", Op);
 function kp() {
-	Jf(), $f(), wp(), Ud(), Df(), document.querySelectorAll("dialog[data-open-on-load]").forEach((e) => {
+	jp(), Jf(), $f(), wp(), Ud(), Df(), document.querySelectorAll("dialog[data-open-on-load]").forEach((e) => {
 		e.open || e.showModal();
 	}), Op(), document.querySelector("[data-validation-errors]")?.focus(), document.querySelectorAll("[data-provider-form]").forEach((e) => Ep(e)), Tp();
 }
@@ -9120,45 +9120,62 @@ document.addEventListener("click", (e) => {
 	let n = e.target.closest("[data-dialog-open]");
 	n && document.getElementById(n.dataset.dialogOpen)?.showModal();
 	let r = e.target.closest("[data-dialog-close]");
-	if (r && r.closest("dialog")?.close(), e.target.closest("[data-theme-cycle]")) {
-		let e = Qf();
-		$f(e === "system" ? Vf.dataset.theme === "light" ? "dark" : "light" : {
-			light: "dark",
-			dark: "system"
-		}[e], !0);
-	}
-	let i = e.target.closest("[data-chart-toggle]");
+	r && r.closest("dialog")?.close();
+	let i = e.target.closest("[data-theme-choice]");
 	if (i) {
-		let e = Number(i.dataset.chartToggle), t = i.getAttribute("aria-pressed") === "false";
-		i.setAttribute("aria-pressed", String(t)), i.closest("[data-chart-group]")?.querySelectorAll("canvas[data-metric-chart]").forEach((n) => {
+		$f(i.dataset.themeChoice, !0);
+		let e = i.closest("details");
+		e && (e.open = !1);
+	}
+	let a = e.target.closest("[data-chart-toggle]");
+	if (a) {
+		let e = Number(a.dataset.chartToggle), t = a.getAttribute("aria-pressed") === "false";
+		a.setAttribute("aria-pressed", String(t)), a.closest("[data-chart-group]")?.querySelectorAll("canvas[data-metric-chart]").forEach((n) => {
 			let r = nl.getChart(n);
 			r?.data.datasets[e] && (r.setDatasetVisibility(e, t), r.update("none"));
 		});
 	}
-	let a = e.target.closest("[data-variant]"), o = a?.closest("[data-variant-card]");
-	o && (vp.set(o.dataset.variantCard, a.dataset.variant), yp(o, a.dataset.variant), Tp());
-	let s = e.target.closest("[data-query-block]"), c = e.target.closest("[data-query-view]"), l = e.target.closest("[data-query-source]"), u = e.target.closest("[data-query-more]");
-	if (s && c && Sp(s, (e) => {
-		e.view = c.dataset.queryView;
-	}), s && l && Sp(s, (e) => {
-		e.source = l.dataset.querySource;
-	}), s && u) {
-		let e = u.closest("[data-query-panel]");
-		Sp(s, (t) => {
+	let o = e.target.closest("[data-variant]"), s = o?.closest("[data-variant-card]");
+	s && (vp.set(s.dataset.variantCard, o.dataset.variant), yp(s, o.dataset.variant), Tp());
+	let c = e.target.closest("[data-query-block]"), l = e.target.closest("[data-query-view]"), u = e.target.closest("[data-query-source]"), d = e.target.closest("[data-query-more]");
+	if (c && l && Sp(c, (e) => {
+		e.view = l.dataset.queryView;
+	}), c && u && Sp(c, (e) => {
+		e.source = u.dataset.querySource;
+	}), c && d) {
+		let e = d.closest("[data-query-panel]");
+		Sp(c, (t) => {
 			t.expanded = t.expanded.includes(e.id) ? t.expanded.filter((t) => t !== e.id) : [...t.expanded, e.id];
-		}), u.getAttribute("aria-expanded") === "false" && u.scrollIntoView({ block: "nearest" });
+		}), d.getAttribute("aria-expanded") === "false" && d.scrollIntoView({ block: "nearest" });
 	}
-	let d = e.target.closest("[data-row-href]");
-	d && !e.target.closest("a, button, input, select, label") && !window.getSelection()?.toString() && (e.metaKey || e.ctrlKey ? window.open(d.dataset.rowHref, "_blank", "noopener") : window.location.assign(d.dataset.rowHref));
-	let f = e.target.closest("[data-two-factor-toggle]");
-	if (f) {
-		let e = f.closest("form"), t = e.querySelector("[data-recovery-field]"), n = e.querySelector("[data-authenticator-field]"), r = t.hidden;
-		t.hidden = !r, n.hidden = r, t.querySelector("input").disabled = !r, n.querySelector("input").disabled = r, t.querySelector("input").required = r, n.querySelector("input").required = !r, f.textContent = Q(r ? "Use an authenticator code" : "Use a recovery code"), (r ? t : n).querySelector("input").focus();
+	let f = e.target.closest("[data-row-href]");
+	f && !e.target.closest("a, button, input, select, label") && !window.getSelection()?.toString() && (e.metaKey || e.ctrlKey ? window.open(f.dataset.rowHref, "_blank", "noopener") : window.location.assign(f.dataset.rowHref));
+	let p = e.target.closest("[data-two-factor-toggle]");
+	if (p) {
+		let e = p.closest("form"), t = e.querySelector("[data-recovery-field]"), n = e.querySelector("[data-authenticator-field]"), r = t.hidden;
+		t.hidden = !r, n.hidden = r, t.querySelector("input").disabled = !r, n.querySelector("input").disabled = r, t.querySelector("input").required = r, n.querySelector("input").required = !r, p.textContent = Q(r ? "Use an authenticator code" : "Use a recovery code"), (r ? t : n).querySelector("input").focus();
 	}
-	document.querySelectorAll(".account-menu[open], .range-picker[open], .view-menu[open]").forEach((t) => {
-		t.contains(e.target) || (t.open = !1);
+});
+function Ap(e) {
+	let t = e.target;
+	return t instanceof Element ? t : t.parentElement;
+}
+function jp(e = document) {
+	e.querySelectorAll(".account-menu, .range-picker, .view-menu").forEach((e) => {
+		if (e.querySelector(":scope > .menu-dismiss")) return;
+		let t = document.createElement("button");
+		t.type = "button", t.className = "menu-dismiss", t.tabIndex = -1, t.setAttribute("aria-hidden", "true"), e.prepend(t);
 	});
-}), document.addEventListener("change", (e) => {
+}
+function Mp(e) {
+	let t = Ap(e);
+	if (!t) return;
+	let n = t.closest(".menu-dismiss");
+	n && e.preventDefault(), document.querySelectorAll(".account-menu[open], .range-picker[open], .view-menu[open]").forEach((e) => {
+		n && e.contains(n) ? e.open = !1 : e.contains(t) || (e.open = !1);
+	});
+}
+document.addEventListener("pointerdown", Mp), document.addEventListener("change", (e) => {
 	let t = e.target;
 	t.matches("[data-theme-input]") && ($f(t.value, !0), Dp()), t.matches("[data-number-preference]") && (qf.set("numbers", t.value), ip(), Dp()), t.matches("[data-density-preference]") && (qf.set("density", t.value), Vf.dataset.density = t.value, Tp(), Dp()), t.matches("[data-provider-switch]") && Ep(t.closest("form"), !0), t.matches("[data-auto-submit]") && t.form.requestSubmit();
 }), document.addEventListener("input", (e) => {
@@ -9206,12 +9223,14 @@ document.addEventListener("click", (e) => {
 	attributes: !0,
 	attributeFilter: ["data-chart-config"]
 }), document.addEventListener("livewire:navigated", kp), document.addEventListener("livewire:init", () => {
-	window.Livewire.hook("morphed", Tp);
+	window.Livewire.hook("morphed", () => {
+		jp(), Tp();
+	});
 }), Jd(Tp, (e, t) => Gf({ folded: {
 	project: e,
 	groups: t
 } })), kp();
-function Ap() {
+function Np() {
 	document.querySelectorAll("[data-resource-search]").forEach((e) => {
 		e.oninput = () => document.querySelectorAll("[data-resource-row]").forEach((t) => {
 			t.hidden = !t.textContent.toLowerCase().includes(e.value.toLowerCase());
@@ -9220,11 +9239,11 @@ function Ap() {
 		e.oninput = () => Bf(document, e.value), e.value && Bf(document, e.value);
 	});
 }
-document.addEventListener("DOMContentLoaded", Ap), document.addEventListener("livewire:navigated", Ap), md(), Rf(Q);
-function jp() {
+document.addEventListener("DOMContentLoaded", Np), document.addEventListener("livewire:navigated", Np), md(), Rf(Q);
+function Pp() {
 	document.querySelectorAll("select[data-submit-on-change]").forEach((e) => e.form?.classList.add("is-enhanced"));
 }
 document.addEventListener("change", (e) => {
 	let t = e.target instanceof HTMLSelectElement && e.target.matches("[data-submit-on-change]") ? e.target : null;
 	t?.form && t.form.requestSubmit();
-}), document.addEventListener("DOMContentLoaded", jp), document.addEventListener("livewire:navigated", jp);
+}), document.addEventListener("DOMContentLoaded", Pp), document.addEventListener("livewire:navigated", Pp);

@@ -26,6 +26,6 @@ class AccountPresentationTest extends TestCase
         Workspace::create(['owner_id' => $owner->id, 'name' => 'Local', 'slug' => 'local']);
         $this->actingAs($owner)->get('/profile')->assertNotFound();
         $this->get('/w/local')->assertOk()->assertDontSee('Profile menu')->assertDontSee('Profile &amp; preferences', false)->assertDontSee('Sign out')->assertSee('aria-label="Main navigation"', false)->assertSee('href="'.url('/w/local/settings').'"', false);
-        $this->get('/w/local/settings?tab=appearance')->assertOk()->assertSee('Color theme')->assertSee('data-number-preference', false)->assertSee('data-density-preference', false)->assertDontSee('Profile menu')->assertSee('data-theme-cycle', false);
+        $this->get('/w/local/settings?tab=appearance')->assertOk()->assertSee('Color theme')->assertSee('data-number-preference', false)->assertSee('data-density-preference', false)->assertDontSee('Profile menu')->assertSee('data-theme-menu', false)->assertSee('Light and Dark stay fixed. System follows this device, so it can look the same as one of them.');
     }
 }

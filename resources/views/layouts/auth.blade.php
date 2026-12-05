@@ -3,7 +3,7 @@
 <head>@include('metribay::partials/head')</head>
 <body class="auth-body">
 <a class="skip-link" href="#main">{{ __('Skip to content') }}</a>
-<header class="auth-header">@include('metribay::partials/brand')<button class="icon-button theme-cycle" type="button" data-theme-cycle aria-label="{{ __('Change color theme') }}">@include('metribay::partials/icon', ['name' => 'sun'])</button></header>
+<header class="auth-header">@include('metribay::partials/brand')@include('metribay::partials/theme-menu')</header>
 <main id="main" class="auth-main" tabindex="-1">
     <div class="auth-kicker">{{ ($edition ?? config('metribay.edition')) === 'cloud' ? 'Metribay Cloud' : 'Metribay Personal' }}</div>
     <h1>@yield('heading')</h1>

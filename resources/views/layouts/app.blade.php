@@ -9,7 +9,7 @@
         @include('metribay::partials/brand', ['brandHref' => $navigationWorkspace ? route('metribay.dashboard', $navigationWorkspace->slug) : route('metribay.home')])
         @includeIf('metribay::partials/workspace-switcher')
         <div class="header-right">
-            <button class="icon-button theme-cycle" type="button" data-theme-cycle aria-label="{{ __('Change color theme') }}" title="{{ __('Change color theme') }}">@include('metribay::partials/icon', ['name' => 'sun'])</button>
+            @include('metribay::partials/theme-menu')
             <details class="account-menu">
                 <summary class="user-avatar" aria-label="{{ config('metribay.account_enabled', true) ? __('Profile menu') : __('Main navigation') }}">@if(config('metribay.account_enabled', true)){{ mb_strtoupper(mb_substr(auth()->user()?->name ?? 'M', 0, 1)) }}@else @include('metribay::partials/icon', ['name' => 'overview']) @endif</summary>
                 <div class="menu-popover">

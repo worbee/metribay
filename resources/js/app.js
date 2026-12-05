@@ -75,14 +75,16 @@ function applyTheme(preference = themePreference(), save = false) {
     root.dataset.theme = preference === 'system' ? (media.matches ? 'dark' : 'light') : preference;
     // Matches --page in app.css. The status bar follows the account theme, which can differ from the system scheme.
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', root.dataset.theme === 'dark' ? '#101925' : '#fafaf7');
+    const names = { light: t('Light'), dark: t('Dark'), system: t('System') };
     document.querySelectorAll('[data-theme-input]').forEach(input => { input.checked = input.value === preference; });
-    document.querySelectorAll('[data-theme-cycle]').forEach(button => {
-        const next = preference === 'system' ? (root.dataset.theme === 'light' ? 'dark' : 'light') : { light: 'dark', dark: 'system' }[preference];
-        const names = { light: t('Light'), dark: t('Dark'), system: t('System') };
-        const label = t('Theme: :current. Switch to :next.', { current: names[preference], next: names[next] });
-        button.title = label;
-        button.setAttribute('aria-label', label);
-        button.dataset.currentTheme = preference;
+    document.querySelectorAll('[data-theme-menu]').forEach(button => {
+        button.setAttribute('aria-label', t('Color theme: :current', { current: names[preference] }));
+    });
+    document.querySelectorAll('[data-theme-choice]').forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.themeChoice === preference));
+    });
+    document.querySelectorAll('[data-theme-system-hint]').forEach(hint => {
+        hint.textContent = t('Matches this device. Right now, :appearance.', { appearance: names[root.dataset.theme] });
     });
     queueSync();
 }
@@ -667,6 +669,7 @@ function revealTarget() {
 window.addEventListener('hashchange', revealTarget);
 
 function initialize() {
+    installMenuDismiss();
     adoptBrowserPreferences();
     applyTheme();
     syncPreferences();
@@ -704,8 +707,12 @@ document.addEventListener('click', event => {
     if (opener) document.getElementById(opener.dataset.dialogOpen)?.showModal();
     const closer = event.target.closest('[data-dialog-close]');
     if (closer) closer.closest('dialog')?.close();
-    const cycle = event.target.closest('[data-theme-cycle]');
-    if (cycle) { const preference = themePreference(); applyTheme(preference === 'system' ? (root.dataset.theme === 'light' ? 'dark' : 'light') : ({ light: 'dark', dark: 'system' })[preference], true); }
+    const choice = event.target.closest('[data-theme-choice]');
+    if (choice) {
+        applyTheme(choice.dataset.themeChoice, true);
+        const menu = choice.closest('details');
+        if (menu) menu.open = false;
+    }
     // One legend per group toggles that series on every chart of the group.
     const legend = event.target.closest('[data-chart-toggle]');
     if (legend) {
@@ -758,8 +765,34 @@ document.addEventListener('click', event => {
         twoFactor.textContent = useRecovery ? t('Use an authenticator code') : t('Use a recovery code');
         (useRecovery ? recovery : authenticator).querySelector('input').focus();
     }
-    document.querySelectorAll('.account-menu[open], .range-picker[open], .view-menu[open]').forEach(menu => { if (!menu.contains(event.target)) menu.open = false; });
 });
+// Phones often drop a tap on empty page space, so these menus also close from a layer over the page.
+function eventElement(event) {
+    const target = event.target;
+    return target instanceof Element ? target : target.parentElement;
+}
+function installMenuDismiss(scope = document) {
+    scope.querySelectorAll('.account-menu, .range-picker, .view-menu').forEach(menu => {
+        if (menu.querySelector(':scope > .menu-dismiss')) return;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'menu-dismiss';
+        button.tabIndex = -1;
+        button.setAttribute('aria-hidden', 'true');
+        menu.prepend(button);
+    });
+}
+function closePopovers(event) {
+    const target = eventElement(event);
+    if (!target) return;
+    const dismiss = target.closest('.menu-dismiss');
+    if (dismiss) event.preventDefault();
+    document.querySelectorAll('.account-menu[open], .range-picker[open], .view-menu[open]').forEach(menu => {
+        if (dismiss && menu.contains(dismiss)) { menu.open = false; return; }
+        if (!menu.contains(target)) menu.open = false;
+    });
+}
+document.addEventListener('pointerdown', closePopovers);
 document.addEventListener('change', event => {
     const target = event.target;
     if (target.matches('[data-theme-input]')) { applyTheme(target.value, true); announcePreference(); }
@@ -798,7 +831,7 @@ window.addEventListener('pageshow', () => {
 });
 new MutationObserver(queueSync).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-chart-config'] });
 document.addEventListener('livewire:navigated', initialize);
-document.addEventListener('livewire:init', () => { window.Livewire.hook('morphed', queueSync); });
+document.addEventListener('livewire:init', () => { window.Livewire.hook('morphed', () => { installMenuDismiss(); queueSync(); }); });
 setupGroupCollapse(queueSync, (project, groups) => savePreferences({ folded: { project, groups } }));
 initialize();
 
