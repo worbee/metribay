@@ -73,6 +73,8 @@ function applyTheme(preference = themePreference(), save = false) {
     if (!['light', 'dark', 'system'].includes(preference)) return;
     if (save) storage.set('theme', preference);
     root.dataset.theme = preference === 'system' ? (media.matches ? 'dark' : 'light') : preference;
+    // Matches --page in app.css. The status bar follows the account theme, which can differ from the system scheme.
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', root.dataset.theme === 'dark' ? '#101925' : '#fafaf7');
     document.querySelectorAll('[data-theme-input]').forEach(input => { input.checked = input.value === preference; });
     document.querySelectorAll('[data-theme-cycle]').forEach(button => {
         const next = preference === 'system' ? (root.dataset.theme === 'light' ? 'dark' : 'light') : { light: 'dark', dark: 'system' }[preference];

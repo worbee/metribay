@@ -8459,7 +8459,7 @@ function $f(e = Qf(), t = !1) {
 		"light",
 		"dark",
 		"system"
-	].includes(e) && (t && qf.set("theme", e), Vf.dataset.theme = e === "system" ? Yf.matches ? "dark" : "light" : e, document.querySelectorAll("[data-theme-input]").forEach((t) => {
+	].includes(e) && (t && qf.set("theme", e), Vf.dataset.theme = e === "system" ? Yf.matches ? "dark" : "light" : e, document.querySelector("meta[name=\"theme-color\"]")?.setAttribute("content", Vf.dataset.theme === "dark" ? "#101925" : "#fafaf7"), document.querySelectorAll("[data-theme-input]").forEach((t) => {
 		t.checked = t.value === e;
 	}), document.querySelectorAll("[data-theme-cycle]").forEach((t) => {
 		let n = e === "system" ? Vf.dataset.theme === "light" ? "dark" : "light" : {
