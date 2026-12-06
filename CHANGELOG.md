@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.0.0 — 2026-12-06
+
 - **The dashboard fits a phone.** Taps no longer leave a hover behind on the period and view switches, the project table, or the account and workspace menus. Date fields and the project search stay at 16px on a coarse pointer so the page does not zoom in and stay there. The header and footer clear the notch, the status bar matches the page, and a sideways table or an open menu does not drag the page with it. No migration, configuration or new string.
 - **The daily screens stay still.** The overview and project headings no longer slide in, so changing the period or the view does not replay that entrance. The account menu and the workspace menu open in place. A jump to a chart group lands immediately. The add-event dialog and the refresh spinner are unchanged. No migration, configuration or new string.
 - **The project index has cards and a table.** Up to three projects open as cards: up to nine metric boxes each, with a panel beside them for **Recent findings** (or a line saying nothing was unusual), **Where visits came from** as one share bar, the top three pages and the next step. From four projects the index opens as a table with an **All projects** row on top and, from seven days, a **Last :count days** column that ticks each unusual day. Each person switches between **Cards** and **Table**, and the choice follows their account. Rules: docs/PROJECT_INDEX.md.
