@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Cards stay inside the page.** A very long top-page address (for example a `data:` URL that an analytics tool recorded as a page) made every project card in the workspace wider than the window, pushing **Open project** and the side panel out of view and leaving an empty band under the metrics. Cards now keep the page width and such a label is cut off with an ellipsis; long words in findings wrap. No migration, configuration or new string.
+
 ## 2.0.0 — 2026-12-06
 
 - **The dashboard fits a phone.** Taps no longer leave a hover behind on the period and view switches, the project table, or the account and workspace menus. Date fields and the project search stay at 16px on a coarse pointer so the page does not zoom in and stay there. The header and footer clear the notch, the status bar matches the page, and a sideways table or an open menu does not drag the page with it. No migration, configuration or new string.
