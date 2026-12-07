@@ -48,6 +48,10 @@
     <div class="section-intro"><h2 id="report-summary">{{ __('Summary') }}</h2></div>
     <div class="report-summary">@foreach($reading['sentences'] as $sentence)<p>{{ $sentence }}</p>@endforeach</div>
 </section>
+@if(is_string($briefView = config('metribay.monthly_report.brief_view')))
+    @include($briefView)
+@endif
+
 @php $kpis = $rules->kpis($payload); @endphp
 @if($kpis !== [])
 <section class="report-kpis" aria-labelledby="report-kpis">
