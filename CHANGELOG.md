@@ -2,9 +2,15 @@
 
 ## Unreleased
 
+## 2.0.3 — 2026-12-07
+
+- Update the standalone host’s passkey dependencies: WebAuthn 5.3.18, CBOR 3.4.3 and PKI Framework 1.6.4.
+- Includes the optional monthly report view extension from the 2.0.2 tag.
+
 ## 2.0.2 — 2026-12-07
 
 - Hosts can add an optional brief to the monthly-report page through a configured view. The standalone report works as before.
+
 ## 2.0.1 — 2026-12-06
 
 - **Cards stay inside the page.** A very long top-page address (for example a `data:` URL that an analytics tool recorded as a page) made every project card in the workspace wider than the window, pushing **Open project** and the side panel out of view and leaving an empty band under the metrics. Cards now keep the page width and such a label is cut off with an ellipsis; long words in findings wrap. No migration, configuration or new string.
