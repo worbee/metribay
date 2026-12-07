@@ -852,7 +852,7 @@
     "Save project": "Uložit projekt",
     "Save these somewhere private. Each code can be used once.": "Ulož je na bezpečné místo. Každý kód lze použít jednou.",
     "Save view": "Uložit pohled",
-    "Saved :date. This report does not change.": "Uloženo :date. Tento přehled se nemění.",
+    "Saved :date. The figures stay as they were.": "Uloženo :date. Údaje zůstávají v uložené podobě.",
     "Saved credentials are encrypted at rest and excluded from configuration exports.": "Uložené přihlašovací údaje jsou šifrované v klidu a nejsou v exportu konfigurace.",
     "Saved for everyone in this workspace. Only editors can change it.": "Uloží se pro všechny v tomto pracovním prostoru. Měnit to mohou jen editoři.",
     "Saved on this device. Changes apply immediately.": "Uloženo na tomto zařízení. Změny platí okamžitě.",

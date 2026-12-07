@@ -852,7 +852,7 @@
     "Save project": "Запази проекта",
     "Save these somewhere private. Each code can be used once.": "Запази ги на сигурно място. Всеки код може да се ползва веднъж.",
     "Save view": "Запази изгледа",
-    "Saved :date. This report does not change.": "Записан на :date. Този отчет не се променя.",
+    "Saved :date. The figures stay as they were.": "Запазено на :date. Показателите остават такива, каквито са запазени.",
     "Saved credentials are encrypted at rest and excluded from configuration exports.": "Запазените идентификационни данни са шифровани в покой и са изключени от експортите на конфигурация.",
     "Saved for everyone in this workspace. Only editors can change it.": "Запазва се за всички в това работно пространство. Само редакторите могат да го променят.",
     "Saved on this device. Changes apply immediately.": "Запазено на това устройство. Промените влизат в сила веднага.",

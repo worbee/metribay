@@ -852,7 +852,7 @@
     "Save project": "Project opslaan",
     "Save these somewhere private. Each code can be used once.": "Bewaar deze op een veilige plek. Elke code kan één keer worden gebruikt.",
     "Save view": "Weergave opslaan",
-    "Saved :date. This report does not change.": "Bewaard op :date. Dit rapport verandert niet.",
+    "Saved :date. The figures stay as they were.": "Opgeslagen op :date. De cijfers blijven zoals ze zijn opgeslagen.",
     "Saved credentials are encrypted at rest and excluded from configuration exports.": "Opgeslagen inloggegevens worden versleuteld bewaard en uitgesloten van configuratie-export.",
     "Saved for everyone in this workspace. Only editors can change it.": "Opgeslagen voor iedereen in deze werkruimte. Alleen bewerkers kunnen het wijzigen.",
     "Saved on this device. Changes apply immediately.": "Opgeslagen op dit apparaat. Wijzigingen gelden direct.",

@@ -42,15 +42,19 @@
     </nav>
     <a class="text-link" href="{{ $explore }}">{{ __('Explore this month') }} @include('metribay::partials/icon',['name'=>'chevron'])</a>
 </div>
-<p class="muted report-status">@if($report->sealed_at){{ __('Saved :date. This report does not change.', ['date' => $report->sealed_at->translatedFormat('j M Y')]) }}@else{{ __('This month is still open for late data.') }}@endif</p>
+<p class="muted report-status">@if($report->sealed_at){{ __('Saved :date. The figures stay as they were.', ['date' => $report->sealed_at->translatedFormat('j M Y')]) }}@else{{ __('This month is still open for late data.') }}@endif</p>
 
-<section class="settings-section report-section" aria-labelledby="report-summary">
-    <div class="section-intro"><h2 id="report-summary">{{ __('Summary') }}</h2></div>
-    <div class="report-summary">@foreach($reading['sentences'] as $sentence)<p>{{ $sentence }}</p>@endforeach</div>
-</section>
-@if(is_string($briefView = config('metribay.monthly_report.brief_view')))
-    @include($briefView)
-@endif
+@isset($monthlyReportSummaryView)
+    @include($monthlyReportSummaryView)
+@else
+    <section class="settings-section report-section" aria-labelledby="report-summary">
+        <div class="section-intro"><h2 id="report-summary">{{ __('Summary') }}</h2></div>
+        <div class="report-summary">@foreach($reading['sentences'] as $sentence)<p>{{ $sentence }}</p>@endforeach</div>
+    </section>
+    @if(is_string($briefView = config('metribay.monthly_report.brief_view')))
+        @include($briefView)
+    @endif
+@endisset
 
 @php $kpis = $rules->kpis($payload); @endphp
 @if($kpis !== [])

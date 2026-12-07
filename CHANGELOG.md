@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 2.0.4 — 2026-12-07
+
+- Monthly reports can render one host-supplied summary in place of the default summary, with the existing default and optional host block available when no replacement is supplied.
+
 ## 2.0.3 — 2026-12-07
 
 - Update the standalone host’s passkey dependencies: WebAuthn 5.3.18, CBOR 3.4.3 and PKI Framework 1.6.4.

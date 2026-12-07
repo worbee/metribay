@@ -42,4 +42,6 @@ Actions: reconnect a failing source, turn a paused one back on, find the cause o
 
 ## Host contracts
 
+A host can supply a replacement summary view per report by passing the view name as `$monthlyReportSummaryView` from a view composer. Core uses its own summary when the host supplies no replacement. An existing host can still use the configured `metribay.monthly_report.brief_view` below the default summary. Cloud calls the optional email a **Monthly project digest**. The project page is the **Monthly report**.
+
 `MonthlyReportContributions::capture()` freezes host items into the payload: translation keys and parameters, rendered in the reader's language. `MonthlyReportNarrative::rank()` may return candidate ids from `MonthlyReportRules::candidates()` in another order. It never supplies text, and collection and uptime problems are always kept. Core binds no-op defaults.

@@ -852,7 +852,7 @@
     "Save project": "Sačuvaj projekat",
     "Save these somewhere private. Each code can be used once.": "Čuvaj ih na sigurnom mestu. Svaki kod može se koristiti jednom.",
     "Save view": "Sačuvaj prikaz",
-    "Saved :date. This report does not change.": "Sačuvano :date. Ovaj izveštaj se ne menja.",
+    "Saved :date. The figures stay as they were.": "Sačuvano :date. Brojevi ostaju onakvi kakvi su sačuvani.",
     "Saved credentials are encrypted at rest and excluded from configuration exports.": "Sačuvani pristupni podaci šifrovani su u mirovanju i nisu u izvozu konfiguracije.",
     "Saved for everyone in this workspace. Only editors can change it.": "Čuva se za sve u ovom radnom prostoru. Samo urednici mogu da ga menjaju.",
     "Saved on this device. Changes apply immediately.": "Sačuvano na ovom uređaju. Promene važe odmah.",

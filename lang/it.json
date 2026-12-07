@@ -852,7 +852,7 @@
     "Save project": "Salva progetto",
     "Save these somewhere private. Each code can be used once.": "Conservali in un posto sicuro. Ogni codice può essere usato una volta.",
     "Save view": "Salva vista",
-    "Saved :date. This report does not change.": "Salvato il :date. Questo report non cambia.",
+    "Saved :date. The figures stay as they were.": "Salvato il :date. I valori restano quelli salvati.",
     "Saved credentials are encrypted at rest and excluded from configuration exports.": "Le credenziali salvate sono crittografate a riposo ed escluse dalle esportazioni di configurazione.",
     "Saved for everyone in this workspace. Only editors can change it.": "Salvato per tutti in questo spazio di lavoro. Solo gli editor possono modificarlo.",
     "Saved on this device. Changes apply immediately.": "Salvato su questo dispositivo. Le modifiche si applicano subito.",

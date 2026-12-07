@@ -852,7 +852,7 @@
     "Save project": "Shrani projekt",
     "Save these somewhere private. Each code can be used once.": "Shrani jih na varno mesto. Vsako kodo lahko uporabiš enkrat.",
     "Save view": "Shrani pogled",
-    "Saved :date. This report does not change.": "Shranjeno :date. To poročilo se ne spremeni.",
+    "Saved :date. The figures stay as they were.": "Shranjeno :date. Številke ostanejo v shranjeni obliki.",
     "Saved credentials are encrypted at rest and excluded from configuration exports.": "Shranjene poverilnice so šifrirane v mirovanju in niso vključene v izvoz konfiguracije.",
     "Saved for everyone in this workspace. Only editors can change it.": "Shrani se za vse v tem delovnem prostoru. Spreminjajo ga lahko samo urejevalci.",
     "Saved on this device. Changes apply immediately.": "Shranjeno na tej napravi. Spremembe veljajo takoj.",
