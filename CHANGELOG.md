@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Monthly reports stay inside the page.** A very long search query in **Top queries** no longer widens the table past the window and scrolls the whole report sideways; the query now wraps. No migration, configuration or new string.
+
 ## 2.0.4 — 2026-12-07
 
 - Monthly reports can render one host-supplied summary in place of the default summary, with the existing default and optional host block available when no replacement is supplied.
