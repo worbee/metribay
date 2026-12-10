@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.1.0 — 2026-12-11
+
 - **Two menus that match their buttons.** The workspace name in the header now opens the workspace menu: your role (owner or member), **Overview**, **Projects and sources** (the Settings page, renamed in the menu only) and any workspace items the host adds, each with an icon and a one-line description. The avatar menu is only about you: identity, **Profile and preferences**, personal host items, help and **Sign out**. The **Workspaces** link no longer sits in the avatar menu.
 - **Help from every page.** A **?** button next to the avatar (and the same section in the avatar menu) links to the docs page for the current screen, **All docs**, host help items and, when `metribay.support_email` is set, **Contact support**. New `Metribay\Core\Support\Docs` builds the docs addresses in the interface language; `ProviderCatalog::docsUrl()` uses it with unchanged output.
 - **One profile page, with room for host sections.** **Profile and preferences** lists its sections at the top and renders sections supplied by the host after Core's own, each reachable as `/profile#id`.
