@@ -17,6 +17,7 @@ use Metribay\Core\Connectors\ProviderRequestLimit;
 use Metribay\Core\Connectors\SocialAccount;
 use Metribay\Core\Contracts\PageSpeedCredentials;
 use Metribay\Core\Metrics\MetricRegistry;
+use Metribay\Core\Support\Docs;
 
 class ProviderCatalog
 {
@@ -406,10 +407,8 @@ class ProviderCatalog
         if ($page === null) {
             return null;
         }
-        $locale ??= app()->getLocale();
-        $prefix = $locale !== 'en' && array_key_exists($locale, (array) config('metribay.locales', [])) ? '/'.$locale : '';
 
-        return rtrim((string) config('metribay.marketing_url', 'https://metribay.com'), '/').$prefix.'/docs/integrations/'.$page.'/';
+        return Docs::url('integrations/'.$page, $locale);
     }
 
     private const WEBSITE_METRICS = ['visitors', 'visits', 'pageviews'];

@@ -18,6 +18,25 @@ return [
         'source_url' => env('METRIBAY_DEMO_SOURCE_URL', 'https://github.com/worbee/metribay'),
     ],
     'marketing_url' => env('METRIBAY_MARKETING_URL', 'https://metribay.com'),
+    // Help menu: route name (patterns allowed) => page under /docs/ on the Metribay site. The first match wins; a null value means no page.
+    // Hosts list their own entries before these ones (array_merge($hostPages, config('metribay.docs_pages'))).
+    'docs_pages' => [
+        'metribay.dashboard' => 'overview',
+        'metribay.projects.show' => 'project-page',
+        'metribay.projects.report' => 'monthly-report',
+        'metribay.settings' => 'projects',
+        'metribay.projects.edit' => 'projects',
+        'metribay.projects.create' => 'projects',
+        'metribay.sources.*' => 'data-sources',
+        'metribay.events.*' => 'events',
+        'metribay.profile' => 'profile',
+        'metribay.workspaces' => 'workspaces',
+    ],
+    // Account menu hint under "Profile and preferences". Hosts with more on that page replace it.
+    'profile_description' => 'Name, language and look',
+    // Extra sections on the profile page, after Core's own: [['id' => 'emails', 'view' => 'host::profile.emails', 'label' => 'Emails'], ...].
+    // The view receives $user and is wrapped in an element with that id, so /profile#emails scrolls to it. 'label' is optional (defaults to the id).
+    'profile_sections' => [],
     // Self-hosted operators register their own app. Managed service configuration stays in its host.
     'google' => ['enabled' => true, 'client_id' => env('METRIBAY_GOOGLE_CLIENT_ID'), 'client_secret' => env('METRIBAY_GOOGLE_CLIENT_SECRET'), 'redirect_uri' => env('METRIBAY_GOOGLE_REDIRECT_URI')],
     'security' => ['form_action_hosts' => []],
