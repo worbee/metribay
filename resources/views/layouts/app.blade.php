@@ -7,35 +7,30 @@
 <header class="app-header">
     <div class="app-header-inner">
         @include('metribay::partials/brand', ['brandHref' => $navigationWorkspace ? route('metribay.dashboard', $navigationWorkspace->slug) : route('metribay.home')])
-        @includeIf('metribay::partials/workspace-switcher')
+        @include('metribay::partials/workspace-switcher')
         <div class="header-right">
             @include('metribay::partials/theme-menu')
+            @include('metribay::partials/help-button')
+            @php($accountEnabled = config('metribay.account_enabled', true))
+            @php($personalItems = \Metribay\Core\Support\Navigation::items('account', $navigationWorkspace, auth()->user()))
+            @if($accountEnabled || $personalItems)
             <details class="account-menu">
-                <summary class="user-avatar" aria-label="{{ config('metribay.account_enabled', true) ? __('Profile menu') : __('Main navigation') }}">@if(config('metribay.account_enabled', true)){{ mb_strtoupper(mb_substr(auth()->user()?->name ?? 'M', 0, 1)) }}@else @include('metribay::partials/icon', ['name' => 'overview']) @endif</summary>
+                <summary class="user-avatar" aria-label="{{ $accountEnabled ? __('Profile menu') : __('Main navigation') }}">@if($accountEnabled){{ mb_strtoupper(mb_substr(auth()->user()?->name ?? 'M', 0, 1)) }}@else @include('metribay::partials/icon', ['name' => 'overview']) @endif</summary>
                 <div class="menu-popover">
-                    @if(config('metribay.account_enabled', true))<div class="menu-identity"><strong>{{ auth()->user()?->name }}</strong><span>{{ auth()->user()?->email }}</span></div>@endif
-                    <nav class="menu-navigation" aria-label="{{ __('Main navigation') }}">
-                        @if($navigationWorkspace)
+                    @if($accountEnabled)<div class="menu-identity"><strong>{{ auth()->user()?->name }}</strong><span>{{ auth()->user()?->email }}</span></div>@endif
+                    <nav class="menu-navigation" aria-label="{{ __('Account') }}">
                         <div class="menu-section">
-                            @if(\Illuminate\Support\Facades\Route::has('metribay.workspaces'))<p class="menu-section-label">{{ $navigationWorkspace->name }}</p>@endif
-                            <a href="{{ route('metribay.dashboard', $navigationWorkspace->slug) }}" @if(request()->routeIs('metribay.dashboard', 'metribay.projects.show', 'metribay.projects.create')) aria-current="page" @endif>@include('metribay::partials/icon', ['name' => 'overview']) {{ __('Overview') }}</a>
-                            <a href="{{ route('metribay.settings', $navigationWorkspace->slug) }}" @if(request()->routeIs('metribay.settings', 'metribay.projects.edit', 'metribay.sources.create')) aria-current="page" @endif>@include('metribay::partials/icon', ['name' => 'settings']) {{ __('Settings') }}</a>
-                            @foreach(config('metribay.navigation', []) as $item)
-                            @if(!empty($item['workspace']) && \Illuminate\Support\Facades\Route::has($item['route']))<a href="{{ route($item['route'], $navigationWorkspace->slug) }}" @if(request()->routeIs($item['route'])) aria-current="page" @endif>@include('metribay::partials/icon', ['name' => $item['icon'] ?? 'layers']) {{ __($item['label']) }}</a>@endif
+                            @if($accountEnabled)<a href="{{ route('metribay.profile') }}" @if(request()->routeIs('metribay.profile')) aria-current="page" @endif>@include('metribay::partials/icon', ['name' => 'user'])<span class="menu-item-text"><span class="menu-item-label">{{ __('Profile and preferences') }}</span><span class="menu-item-description">{{ __(config('metribay.profile_description', 'Name, language and look')) }}</span></span></a>@endif
+                            @foreach($personalItems as $item)
+                            <a href="{{ $item['url'] }}" @if($item['current']) aria-current="page" @endif>@include('metribay::partials/icon', ['name' => $item['icon']])<span class="menu-item-text"><span class="menu-item-label">{{ $item['label'] }}</span>@if($item['description'])<span class="menu-item-description">{{ $item['description'] }}</span>@endif</span>@if($item['status_view'])<span class="menu-item-status">@include($item['status_view'], ['navigationWorkspace' => $navigationWorkspace])</span>@endif</a>
                             @endforeach
                         </div>
-                        @endif
-                        <div class="menu-section">
-                            @if(\Illuminate\Support\Facades\Route::has('metribay.workspaces'))<a href="{{ route('metribay.workspaces') }}" @if(request()->routeIs('metribay.workspaces', 'cloud.workspaces.*')) aria-current="page" @endif>@include('metribay::partials/icon', ['name' => 'layers']) {{ __('Workspaces') }}</a>@endif
-                            @if(config('metribay.account_enabled', true))<a href="{{ route('metribay.profile') }}" @if(request()->routeIs('metribay.profile')) aria-current="page" @endif>@include('metribay::partials/icon', ['name' => 'user']) {{ __('Profile & preferences') }}</a>@endif
-                            @foreach(config('metribay.navigation', []) as $item)
-                            @if(empty($item['workspace']) && \Illuminate\Support\Facades\Route::has($item['route']))<a href="{{ route($item['route']) }}" @if(request()->routeIs($item['route'])) aria-current="page" @endif>@include('metribay::partials/icon', ['name' => $item['icon'] ?? 'layers']) {{ __($item['label']) }}</a>@endif
-                            @endforeach
-                        </div>
+                        @include('metribay::partials/help-menu')
                     </nav>
-                    @if(config('metribay.account_enabled', true))<form class="menu-signout" method="POST" action="{{ route('logout') }}">@csrf<button type="submit">@include('metribay::partials/icon', ['name' => 'logout']) {{ __('Sign out') }}</button></form>@endif
+                    @if($accountEnabled)<form class="menu-signout" method="POST" action="{{ route('logout') }}">@csrf<button type="submit">@include('metribay::partials/icon', ['name' => 'logout']) {{ __('Sign out') }}</button></form>@endif
                 </div>
             </details>
+            @endif
         </div>
     </div>
 </header>

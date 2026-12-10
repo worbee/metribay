@@ -37,6 +37,13 @@
 @case('repeat') <path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/> @break
 @case('eye') <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/> @break
 @case('eye-off') <path d="M10.6 5.1A9.7 9.7 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-2.9 3.7M6.6 6.6C3.7 8.5 2 12 2 12s4 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/> @break
+@case('users') <circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1.5a6.5 6.5 0 0 1 13 0V20"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 13.2a6.5 6.5 0 0 1 4 5.8V20"/> @break
+@case('plug') <path d="M9 3v5m6-5v5M6 8h12v3a6 6 0 0 1-12 0V8Zm6 9v4"/> @break
+@case('book') <path d="M4 5a2 2 0 0 1 2-2h14v15H6a2 2 0 0 0-2 2V5Z"/><path d="M4 20a2 2 0 0 0 2 1h14v-3M9 8h6"/> @break
+@case('books') <path d="M4 4h4v16H4zM10 4h4v16h-4z"/><path d="m16 6 3.8-1 3 14.2-3.8 1z"/> @break
+@case('help') <circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.6m0 3h.01"/> @break
+@case('megaphone') <path d="M3 10v4a1 1 0 0 0 1 1h3l8 4V5L7 9H4a1 1 0 0 0-1 1Z"/><path d="M19 9a4 4 0 0 1 0 6M7 15l1.5 5h2.5L10 16"/> @break
+@case('receipt') <path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3Z"/><path d="M9 8h6m-6 4h6"/> @break
 @default <circle cx="12" cy="12" r="8"/>
 @endswitch
 </svg>

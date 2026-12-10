@@ -1,8 +1,18 @@
 @extends('metribay::layouts/app')
-@section('title', __('Profile'))
+@section('title', __('Profile and preferences'))
 @section('content')
-<header class="page-heading"><div><div class="eyebrow">{{ __('Personal settings') }}</div><h1>{{ __('Profile') }}</h1><p class="page-description">{{ __('Your sign-in details, security, language and how Metribay looks.') }}</p></div></header>
-<section class="settings-section" aria-labelledby="profile-heading">
+<header class="page-heading"><div><div class="eyebrow">{{ __('Personal settings') }}</div><h1>{{ __('Profile and preferences') }}</h1><p class="page-description">{{ __('Your sign-in details, security, language and how Metribay looks.') }}</p></div></header>
+@php($profileLinks = array_filter([
+    ['id' => 'details', 'label' => __('Personal details')],
+    ['id' => 'password-change', 'label' => __('Password')],
+    \Illuminate\Support\Facades\Route::has('two-factor.enable') ? ['id' => 'two-factor', 'label' => __('Two-factor authentication')] : null,
+    \Illuminate\Support\Facades\Route::has('passkey.store') ? ['id' => 'passkeys', 'label' => __('Passkeys')] : null,
+    ['id' => 'language', 'label' => __('Language')],
+    ['id' => 'appearance', 'label' => __('Appearance')],
+]))
+@php($hostProfileSections = collect((array) config('metribay.profile_sections', []))->filter(fn ($section) => is_array($section) && ! empty($section['id']) && ! empty($section['view']))->values())
+<nav class="profile-sections" aria-label="{{ __('On this page') }}"><ul>@foreach($profileLinks as $link)<li><a href="#{{ $link['id'] }}">{{ $link['label'] }}</a></li>@endforeach @foreach($hostProfileSections as $section)<li><a href="#{{ $section['id'] }}">{{ isset($section['label']) ? __($section['label']) : \Illuminate\Support\Str::headline($section['id']) }}</a></li>@endforeach</ul></nav>
+<section class="settings-section" id="details" aria-labelledby="profile-heading">
     <div class="section-intro"><h2 id="profile-heading">{{ __('Personal details') }}</h2><p>{{ __('Your name and sign-in email.') }}</p></div>
     <form class="form-stack form-width" method="POST" action="{{ url('/user/profile-information') }}">@csrf @method('PUT')
         <div class="field"><label for="profile-name">{{ __('Name') }}</label><input id="profile-name" name="name" value="{{ old('name', $user->name) }}" autocomplete="name" required maxlength="120"></div>
@@ -11,7 +21,7 @@
         <div><button class="button button-primary" type="submit">{{ __('Save details') }}</button></div>
     </form>
 </section>
-<section class="settings-section" aria-labelledby="password-heading">
+<section class="settings-section" id="password-change" aria-labelledby="password-heading">
     <div class="section-intro"><h2 id="password-heading">{{ __('Password') }}</h2><p>{{ __('Use a strong, unique password.') }}</p></div>
     <form class="form-stack form-width" method="POST" action="{{ url('/user/password') }}">@csrf @method('PUT')
         <div class="field"><label for="current_password">{{ __('Current password') }}</label><input id="current_password" name="current_password" type="password" autocomplete="current-password" required></div>
@@ -20,7 +30,7 @@
     </form>
 </section>
 @if (\Illuminate\Support\Facades\Route::has('two-factor.enable'))
-<section class="settings-section" aria-labelledby="two-factor-heading">
+<section class="settings-section" id="two-factor" aria-labelledby="two-factor-heading">
     <div class="section-intro"><h2 id="two-factor-heading">{{ __('Two-factor authentication') }}</h2><p>{{ __('An extra layer of protection when you sign in.') }}</p></div>
     <div class="form-stack form-width">
     @if (!$user->two_factor_secret)
@@ -48,7 +58,7 @@
 @if (\Illuminate\Support\Facades\Route::has('passkey.store'))
 @php($passkeys = $user->passkeys()->orderBy('created_at')->get())
 @php($passwordConfirmed = (int) session('auth.password_confirmed_at', 0) >= time() - (int) config('auth.password_timeout', 10800))
-<section class="settings-section" aria-labelledby="passkeys-heading">
+<section class="settings-section" id="passkeys" aria-labelledby="passkeys-heading">
     <div class="section-intro"><h2 id="passkeys-heading">{{ __('Passkeys') }}</h2><p>{{ __('Sign in with Touch ID, Face ID, Windows Hello or a security key instead of your password and code.') }}</p></div>
     <div class="form-stack form-width">
     @if ($passkeys->isEmpty())
@@ -80,9 +90,12 @@
     </div>
 </section>
 @endif
-<section class="settings-section" aria-labelledby="language-heading">
+<section class="settings-section" id="language" aria-labelledby="language-heading">
     <div class="section-intro"><h2 id="language-heading">{{ __('Language') }}</h2><p>{{ __('Used for the interface and the emails Metribay sends you.') }}</p></div>
     <div class="form-stack form-width">@include('metribay::partials/language-select')<p class="field-hint">{{ __('Names and content from your providers are shown as they are.') }}</p></div>
 </section>
-@include('metribay::partials/appearance')
+<div id="appearance" class="profile-anchor">@include('metribay::partials/appearance')</div>
+@foreach($hostProfileSections as $section)
+<div id="{{ $section['id'] }}" class="profile-anchor">@include($section['view'], ['user' => $user])</div>
+@endforeach
 @endsection

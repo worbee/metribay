@@ -172,6 +172,29 @@
     .menu-section-label { padding: 6px 12px; color: var(--text-muted); font-size: 11px; overflow-wrap: anywhere; }
     .menu-popover a[aria-current='page'] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
     .user-avatar > .icon { width: 16px; height: 16px; }
+    /* Workspace and help menus open from their own buttons; items may carry a one-line description and a status badge. */
+    .workspace-menu { min-width: 0; }
+    .workspace-menu > summary, .help-menu > summary { list-style: none; cursor: pointer; }
+    .workspace-menu > summary::-webkit-details-marker, .help-menu > summary::-webkit-details-marker { display: none; }
+    .workspace-menu > summary:focus-visible, .help-menu > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .workspace-menu[open] > .workspace-switch, .help-menu[open] > .help-button { background: var(--surface-soft); }
+    .help-button .icon { width: 18px; height: 18px; }
+    .workspace-menu .menu-popover { left: -5px; right: auto; top: calc(100% + 10px); width: min(320px, calc(100vw - 36px)); }
+    .account-menu:not(.workspace-menu):not(.help-menu):not(.theme-menu) > .menu-popover { width: min(320px, calc(100vw - 36px)); }
+    .help-menu .menu-popover { width: min(260px, calc(100vw - 36px)); }
+    .menu-workspace-head strong { overflow-wrap: anywhere; }
+    .menu-popover a .menu-item-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .menu-item-label { overflow-wrap: anywhere; }
+    .menu-item-description { color: var(--text-muted); font-size: 12px; font-weight: 400; line-height: 1.35; }
+    .menu-popover a[aria-current='page'] .menu-item-description { color: inherit; opacity: .8; }
+    .menu-popover a .menu-item-status { flex: none; margin-left: auto; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface-soft); color: var(--text-secondary); font-size: 11px; font-weight: 500; line-height: 1.4; white-space: nowrap; }
+    .menu-popover .icon.menu-item-external { width: 12px; height: 12px; margin-left: auto; flex: none; }
+    .menu-popover .menu-help .menu-section-label { padding-top: 8px; }
+    .profile-sections { margin: -10px 0 24px; }
+    .profile-sections ul { display: flex; flex-wrap: wrap; gap: 6px 8px; list-style: none; margin: 0; padding: 0; }
+    .profile-sections a { display: inline-block; padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-secondary); font-size: 12px; }
+    @media (hover: hover) and (pointer: fine) { .profile-sections a:hover { background: var(--surface-soft); color: var(--text); } }
+    .settings-section[id], .profile-anchor { scroll-margin-top: 16px; }
     .app-main { width: 100%; max-width: var(--app-max-width); margin: 0 auto; padding: 24px var(--gutter) 36px; flex: 1; }
     .app-footer { max-width: var(--app-max-width); width: 100%; margin: 0 auto; padding: 22px var(--gutter) calc(22px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 24px; color: var(--text-muted); font-size: 11px; }
     .app-footer a { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; }
@@ -1027,6 +1050,9 @@
         .brand-logo { height: 30px; }
         .workspace-switch { gap: 6px; }
         .workspace-avatar { display: none; }
+        .app-header-inner { position: relative; }
+        .workspace-menu { position: static; }
+        .workspace-menu .menu-popover { left: 12px; right: 12px; width: auto; top: calc(100% + 2px); }
         .workspace-name { max-width: 150px; font-size: 12px; }
         .header-right { gap: 8px; }
         .app-main { padding-top: 20px; }

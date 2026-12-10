@@ -143,6 +143,13 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Security 
 
 Hosts with their own sign-in can set `metribay.account_enabled` to `false`. That hides the account pages and moves appearance settings under Settings → Appearance. The host stays responsible for turning off authentication routes it doesn't use.
 
+Hosts can extend the header menus through `config('metribay')`:
+
+- `navigation`: entries `['label', 'route', 'icon'?, 'workspace'?, 'ability'?, 'description'?, 'status_view'?, 'section'?]`. `workspace => true` puts the entry in the workspace menu (the route receives the workspace slug), `ability` hides it unless `WorkspaceAccess::allows()` agrees, `status_view` is a Blade view rendered with `$navigationWorkspace` as a small badge, and `section => 'help'` moves it to the help menu. Use no closures, so `config:cache` works.
+- `docs_pages`: route name patterns mapped to pages under `/docs/` on the Metribay site; the first match wins and `null` means no page. List host entries before Core's defaults.
+- `profile_sections`: `[['id' => 'emails', 'view' => 'host::profile.emails', 'label' => 'Emails']]`, rendered on the profile page after Core's sections (the view receives `$user`) and reachable as `/profile#emails`.
+- `profile_description` and `support_email`: the hint under Profile and preferences, and the address behind Contact support (hidden when unset).
+
 ## License
 
 The source is Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
