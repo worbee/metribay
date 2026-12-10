@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+## 2.0.5 — 2026-12-10
+
+- **Security updates.** The standalone host moves to Laravel 13.46 (fixes for trusted-proxy `X-Forwarded-Prefix` URL injection, an open-redirect bypass and `distinct` validation bypasses), Carbon 3.15.2 (two quadratic-time formatting and interval-parsing issues), Guzzle 8.6.5, Livewire 4.4.12 and Symfony 8.2.1. Front-end: Chart.js 4.6.3, Vite 8.4.2 and vanilla-cookieconsent 3.3.1. The dev-only `laravel/mcp` advisory, which has no fix yet, is recorded as an accepted exception in `standalone/composer.json`. No migration, configuration or new string.
 - **Monthly reports stay inside the page.** A very long search query in **Top queries** no longer widens the table past the window and scrolls the whole report sideways; the query now wraps. No migration, configuration or new string.
 
 ## 2.0.4 — 2026-12-07

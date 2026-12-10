@@ -269,7 +269,7 @@ GRAPHQL;
             'X-GitHub-Api-Version' => self::API_VERSION];
         $permissions = ['contents' => 'read', 'issues' => 'read', 'pull_requests' => 'read'] + ($deployments ? ['deployments' => 'read'] : []);
         $accessToken = function () use (&$token, &$tokenExpires, $now, $installation, $clientId, $privateKey, $name, $headers, $permissions, $deployments): string {
-            if ($token !== null && $tokenExpires !== null && $tokenExpires > $now->addMinute()) {
+            if ($token !== null && $tokenExpires > $now->addMinute()) {
                 return $token;
             }
             try {
@@ -286,11 +286,13 @@ GRAPHQL;
                 throw new GitHubDeploymentAccess;
             }
             $data = $this->json($response, 'GitHub installation authentication', 201);
-            $token = $this->text($data['token'] ?? null, 'GitHub installation token');
-            $tokenExpires = $this->timestamp($data['expires_at'] ?? null, 'GitHub');
-            if ($tokenExpires <= $now->addMinute()) {
+            $fresh = $this->text($data['token'] ?? null, 'GitHub installation token');
+            $expires = $this->timestamp($data['expires_at'] ?? null, 'GitHub');
+            if ($expires <= $now->addMinute()) {
                 throw new ConnectorException('GitHub returned an expired installation token.');
             }
+            // Keep the token and its expiry together, so a rejected answer never leaves a token without one.
+            [$token, $tokenExpires] = [$fresh, $expires];
 
             return $token;
         };
