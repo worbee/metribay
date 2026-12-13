@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Revenue on the project index.** **Paddle net revenue** and **Store revenue** can now be a table column or a card metric, like any other metric (**Customise** → **Add a column** / **Add a metric**). Amounts show in their own currency and are never converted or added across currencies: a project or the **All projects** row with several currencies lists one amount per currency ("€1,250 · $40"), without a change figure or sparkline. No migration. No new string.
+
 ## 2.1.0 — 2026-12-11
 
 - **Two menus that match their buttons.** The workspace name in the header now opens the workspace menu: your role (owner or member), **Overview**, **Projects and sources** (the Settings page, renamed in the menu only) and any workspace items the host adds, each with an icon and a one-line description. The avatar menu is only about you: identity, **Profile and preferences**, personal host items, help and **Sign out**. The **Workspaces** link no longer sits in the avatar menu.

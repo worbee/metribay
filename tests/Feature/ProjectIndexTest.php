@@ -133,6 +133,47 @@ class ProjectIndexTest extends TestCase
         $this->assertSame([null, null, null, null], $this->scoped(fn () => Project::query()->pluck('position')->all()));
     }
 
+    public function test_revenue_is_a_column_and_a_card_metric_in_its_own_currency(): void
+    {
+        $now = CarbonImmutable::now('UTC');
+        $this->scoped(function () use ($now): void {
+            foreach (['Alpha' => 'EUR', 'Bravo' => 'USD'] as $name => $currency) {
+                $project = Project::create(['name' => $name, 'slug' => strtolower($name), 'domain' => strtolower($name).'.example.test']);
+                $source = Source::create(['project_id' => $project->id, 'kind' => 'paddle', 'label' => $name.' billing', 'config' => [], 'identity_hash' => hash('sha256', $name), 'reporting_timezone' => 'UTC', 'last_success_at' => $now, 'latest_data_date' => $now->toDateString()]);
+                app(MetricStore::class)->persist($source, new CollectionResult([['metric' => 'paddle_revenue', 'date' => $now->subDay()->toDateString(), 'value' => 1250.0, 'is_partial' => false, 'context' => ['currency' => $currency]]]), $now);
+            }
+        });
+        $this->actingAs($this->owner);
+
+        // Two projects open on cards: each shows its revenue with its currency.
+        $this->get('/w/index')->assertOk()->assertSee('Paddle net revenue')->assertSee('€1,250', false)->assertSee('$1,250', false);
+
+        // The table offers revenue as a column; money in two currencies is never added up: the All projects row lists each.
+        $component = Livewire::test(Dashboard::class, ['workspaceId' => $this->workspace->id])->call('setLayout', 'table')->call('customise')
+            ->assertSee('€1,250', false)->assertSee('$1,250', false)->assertSee('€1,250 · $1,250', false)->assertDontSee('2,500');
+        $component->call('editColumn', 'remove', 'revenue')->call('editColumn', 'add', 'revenue');
+        $this->assertSame(['revenue'], $this->workspace->refresh()->overview_columns);
+    }
+
+    public function test_revenue_in_one_currency_adds_up_and_a_project_with_two_currencies_lists_both(): void
+    {
+        $now = CarbonImmutable::now('UTC');
+        $this->scoped(function () use ($now): void {
+            foreach (['Alpha' => [['EUR', 1000.0]], 'Bravo' => [['EUR', 250.0]], 'Charlie' => [['EUR', 100.0], ['USD', 40.0]]] as $name => $sources) {
+                $project = Project::create(['name' => $name, 'slug' => strtolower($name), 'domain' => strtolower($name).'.example.test']);
+                foreach ($sources as $index => [$currency, $value]) {
+                    $source = Source::create(['project_id' => $project->id, 'kind' => 'paddle', 'label' => $name.' billing '.$index, 'config' => [], 'identity_hash' => hash('sha256', $name.$index), 'reporting_timezone' => 'UTC', 'last_success_at' => $now, 'latest_data_date' => $now->toDateString()]);
+                    app(MetricStore::class)->persist($source, new CollectionResult([['metric' => 'paddle_revenue', 'date' => $now->subDay()->toDateString(), 'value' => $value, 'is_partial' => false, 'context' => ['currency' => $currency]]]), $now);
+                }
+            }
+        });
+        $this->actingAs($this->owner);
+
+        // Charlie has two currencies: both are listed, and the All projects row lists a total per currency.
+        Livewire::test(Dashboard::class, ['workspaceId' => $this->workspace->id])->call('setLayout', 'table')
+            ->assertSee('€100 · $40', false)->assertSee('€1,350 · $40', false);
+    }
+
     public function test_reset_keeps_the_unusual_day_floors(): void
     {
         $projects = $this->projects();

@@ -12,7 +12,8 @@
 @else
 <span class="overview-cell" title="{{ $breakdown }}">
     <span class="cell-reading">
-    @if($cell['value'] === null)<span class="missing-value" aria-label="{{ __('No period total available') }}">—</span>
+    @if($cell['unit'] === 'currency' && $cell['amounts'])@include('metribay::partials/money', ['amounts' => $cell['amounts'], 'class' => 'cell-value'])@if(count($cell['amounts']) === 1)@include('metribay::partials/overview-change', ['change' => $cell['change'], 'days' => $days])@endif
+    @elseif($cell['value'] === null)<span class="missing-value" aria-label="{{ __('No period total available') }}">—</span>
     @else<strong class="cell-value" data-metric-number="{{ $cell['value'] }}" data-unit="{{ $cell['unit'] }}">{{ \Illuminate\Support\Number::format($cell['value'], 0, locale: app()->getLocale()) }}{{ $cell['unit'] === 'score' ? '/100' : '' }}</strong>@if($column === 'development' && $cell['secondary'] !== null)<span class="cell-secondary">·&#8239;{{ \Illuminate\Support\Number::format($cell['secondary'], 0, locale: app()->getLocale()) }}</span>@endif
     @include('metribay::partials/overview-change', ['change' => $cell['change'], 'days' => $days])@endif
     </span>

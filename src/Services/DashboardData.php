@@ -16,7 +16,7 @@ use Metribay\Core\Models\Source;
 class DashboardData
 {
     /** Overview columns in display order, matched by metric capability rather than provider. */
-    public const CATEGORIES = ['traffic' => 'visits', 'followers' => 'followers', 'search' => 'clicks', 'development' => 'commits', 'issues' => 'open_issues', 'downloads' => 'downloads', 'release_downloads' => 'release_downloads', 'content' => 'published_items', 'new_urls' => 'new_urls', 'published_urls' => 'published_urls', 'uptime' => 'uptime_24h', 'speed' => 'lab_score'];
+    public const CATEGORIES = ['traffic' => 'visits', 'followers' => 'followers', 'search' => 'clicks', 'development' => 'commits', 'issues' => 'open_issues', 'downloads' => 'downloads', 'release_downloads' => 'release_downloads', 'content' => 'published_items', 'new_urls' => 'new_urls', 'published_urls' => 'published_urls', 'uptime' => 'uptime_24h', 'speed' => 'lab_score', 'revenue' => 'paddle_revenue', 'store_revenue' => 'store_revenue'];
 
     /** Most points an overview sparkline keeps: it is 56 pixels wide, so more would not show. */
     public const SPARKLINE_POINTS = 60;
@@ -388,10 +388,27 @@ class DashboardData
         $snapshot = MetricRegistry::get($key)->snapshot;
         $value = $reported ? (float) array_sum(array_column($reported, 'value')) : null;
         $previous = $reported && ! in_array(null, array_column($reported, 'previous'), true) ? (float) array_sum(array_column($reported, 'previous')) : null;
-        $series = $this->dailySum(array_map(fn (array $metric): array => $this->values($metric), $metrics), $days);
-        $marks = $snapshot ? ['marks' => [], 'day_marks' => [], 'unusual' => null] : $this->unusual($series, $this->dailySum(array_map(fn (array $metric): array => $this->previousValues($metric), $metrics), $days), $floor, $metrics[0]['start_date'] ?? null);
+        // Money is added up per currency, never across currencies. With several currencies there is no single total,
+        // series or change to draw, so the cell lists one amount per currency.
+        $amounts = [];
+        if (MetricRegistry::get($key)->unit === 'currency') {
+            foreach ($reported as $metric) {
+                $currency = $metric['context']['currency'] ?? null;
+                if (is_string($currency)) {
+                    $amounts[$currency] = ($amounts[$currency] ?? 0.0) + $metric['value'];
+                }
+            }
+            arsort($amounts);
+            if (count($amounts) !== 1) {
+                $value = null;
+                $previous = null;
+            }
+        }
+        $mixed = count($amounts) > 1;
+        $series = $mixed ? [] : $this->dailySum(array_map(fn (array $metric): array => $this->values($metric), $metrics), $days);
+        $marks = $snapshot || $mixed ? ['marks' => [], 'day_marks' => [], 'unusual' => null] : $this->unusual($series, $this->dailySum(array_map(fn (array $metric): array => $this->previousValues($metric), $metrics), $days), $floor, $metrics[0]['start_date'] ?? null);
 
-        return ['key' => $key, 'unit' => MetricRegistry::get($key)->unit, 'value' => $value, 'previous' => $previous, 'change' => ! $snapshot && $value !== null && $previous !== null && $previous > 0 ? 100 * ($value - $previous) / $previous : null, 'partial' => in_array(true, array_column($metrics, 'partial'), true), 'series' => $this->sparkline($series), 'marks' => $marks['marks'], 'day_marks' => $marks['day_marks'], 'unusual' => $marks['unusual'], 'start_date' => $metrics[0]['start_date'] ?? null, 'missing' => array_keys(array_filter($series, fn (?float $value): bool => $value === null)), 'parts' => $parts];
+        return ['key' => $key, 'unit' => MetricRegistry::get($key)->unit, 'amounts' => array_map(fn (string $currency, float $amount): array => ['currency' => $currency, 'value' => $amount], array_keys($amounts), $amounts), 'value' => $value, 'previous' => $previous, 'change' => ! $snapshot && $value !== null && $previous !== null && $previous > 0 ? 100 * ($value - $previous) / $previous : null, 'partial' => in_array(true, array_column($metrics, 'partial'), true), 'series' => $this->sparkline($series), 'marks' => $marks['marks'], 'day_marks' => $marks['day_marks'], 'unusual' => $marks['unusual'], 'start_date' => $metrics[0]['start_date'] ?? null, 'missing' => array_keys(array_filter($series, fn (?float $value): bool => $value === null)), 'parts' => $parts];
     }
 
     /**

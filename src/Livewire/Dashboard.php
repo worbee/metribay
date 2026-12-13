@@ -280,20 +280,36 @@ class Dashboard extends Component
             $reported = array_values(array_filter($members, fn (array $cell): bool => $cell['value'] !== null));
             $value = $reported ? array_sum(array_column($reported, 'value')) : null;
             $previous = $reported && ! in_array(null, array_column($reported, 'previous'), true) ? array_sum(array_column($reported, 'previous')) : null;
+            // Money is added up per currency; several currencies list one amount each and have no single total.
+            $amounts = [];
+            foreach ($members as $member) {
+                foreach ($member['amounts'] ?? [] as $amount) {
+                    $amounts[$amount['currency']] = ($amounts[$amount['currency']] ?? 0.0) + $amount['value'];
+                }
+            }
+            arsort($amounts);
+            $mixed = count($amounts) > 1;
+            if (($members[0]['unit'] ?? null) === 'currency' && count($amounts) !== 1) {
+                $value = null;
+                $previous = null;
+            }
             $length = max(array_map(fn (array $cell): int => count($cell['series']), $members) ?: [0]);
             $series = [];
             for ($i = 0; $i < $length; $i++) {
                 $day = array_map(fn (array $cell): ?float => $cell['series'][$i] ?? null, $members);
                 $series[] = in_array(null, $day, true) ? null : (float) array_sum($day);
             }
+            if ($mixed) {
+                $series = [];
+            }
             $snapshot = MetricRegistry::get(DashboardData::CATEGORIES[$column])->snapshot;
             $dayMarks = [];
-            if (! $snapshot && $period->days <= DashboardData::SPARKLINE_POINTS) {
+            if (! $snapshot && ! $mixed && $period->days <= DashboardData::SPARKLINE_POINTS) {
                 $dayMarks = UnusualDays::mark($series);
             }
             $cells[$column] = ['value' => $value, 'previous' => $previous, 'secondary' => $column === 'development' ? array_sum(array_column($reported, 'secondary')) : null,
                 'change' => ! $snapshot && $value !== null && $previous !== null && $previous > 0 ? 100 * ($value - $previous) / $previous : null,
-                'unit' => $members[0]['unit'] ?? 'count', 'partial' => false, 'series' => $series, 'marks' => $dayMarks, 'day_marks' => $dayMarks, 'start_date' => $members[0]['start_date'] ?? null, 'missing' => [], 'parts' => []];
+                'unit' => $members[0]['unit'] ?? 'count', 'amounts' => array_map(fn (string $currency, float $amount): array => ['currency' => $currency, 'value' => $amount], array_keys($amounts), $amounts), 'partial' => false, 'series' => $series, 'marks' => $dayMarks, 'day_marks' => $dayMarks, 'start_date' => $members[0]['start_date'] ?? null, 'missing' => [], 'parts' => []];
         }
 
         return ['cells' => $cells, 'strip' => DashboardData::strip(array_filter($cells, fn (array $cell): bool => isset($cell['day_marks'])), $labels, $period->days)];

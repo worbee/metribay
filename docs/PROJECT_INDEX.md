@@ -33,6 +33,10 @@ Editors press **Customise** to change the index for everyone in the workspace; v
 - **Reset to suggested** (with confirmation) clears the order, every project's card metrics and the columns. **Done** leaves Customise.
 - Concurrent edits: the last write wins.
 
+## Revenue
+
+Paddle net revenue (`revenue`) and Store revenue (`store_revenue`) are overview columns and card metrics like the others, shown as an amount in the data's currency (`partials/money`). Monthly recurring revenue is a snapshot and is not offered. Amounts are added up per currency and never converted: a project (or the **All projects** row, also Cloud's all-workspaces table) with several currencies lists one amount per currency, largest first, and has no change figure, sparkline or unusual-day marks. A source whose own period mixes currencies stays unknown. Compact number format does not apply to amounts.
+
 ## Suggestions
 
 Each card can show one next step, phrased by what it shows rather than by provider (`Services\ProjectSuggestions`): first data source for a new project; for a project with a domain, visits, search, uptime and page speed when missing; release downloads for a GitHub repository. Its button opens **Add data source** at the matching provider group. **Not now** dismisses it for the project (`dismissed_suggestions`), and the next one takes its place. Search tracking a host already runs (Cloud's SEO) counts as search, and a project whose data comes only from the host never gets the first-source step.
