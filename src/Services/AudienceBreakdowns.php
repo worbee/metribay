@@ -19,7 +19,7 @@ use Metribay\Core\Models\DailyMetric;
 class AudienceBreakdowns
 {
     /** Blocks (also their hidden-chart keys) and the dimensions each one shows as tabs. */
-    public const BLOCKS = ['acquisition' => ['channel', 'referrer', 'landing_page', 'campaign'], 'locations' => ['country', 'device'], 'goals' => ['goal']];
+    public const BLOCKS = ['acquisition' => ['channel', 'referrer', 'landing_page', 'campaign'], 'locations' => ['country', 'region', 'device', 'language'], 'goals' => ['goal']];
 
     /** Rows shown before "Show all". */
     public const TOP = 10;
@@ -35,7 +35,7 @@ class AudienceBreakdowns
     public const DEVICE_LABELS = ['desktop' => 'Desktop', 'mobile' => 'Mobile', 'tablet' => 'Tablet', 'other' => 'Other devices'];
 
     public const DIMENSION_LABELS = ['channel' => 'Channels', 'referrer' => 'Referrers', 'landing_page' => 'Landing pages', 'campaign' => 'Campaigns',
-        'country' => 'Countries', 'device' => 'Devices', 'goal' => 'Goals'];
+        'country' => 'Countries', 'region' => 'Regions', 'device' => 'Devices', 'language' => 'Languages', 'goal' => 'Goals'];
 
     public const BLOCK_LABELS = ['acquisition' => 'Acquisition', 'locations' => 'Locations and devices', 'goals' => 'Goals'];
 
@@ -197,6 +197,8 @@ class AudienceBreakdowns
             'channel' => __(self::CHANNEL_LABELS[$item] ?? 'Other'),
             'device' => __(self::DEVICE_LABELS[$item] ?? 'Other devices'),
             'country' => $item === 'unknown' ? __('Unknown') : $this->country($item),
+            'region' => $item === 'unknown' ? __('Unknown') : $this->region($item),
+            'language' => $item === 'unknown' ? __('Unknown') : $this->language($item),
             default => $item,
         };
     }
@@ -206,6 +208,22 @@ class AudienceBreakdowns
         $name = class_exists(Locale::class) ? Locale::getDisplayRegion('-'.$code, app()->getLocale()) : '';
 
         return is_string($name) && $name !== '' && $name !== $code ? $name : $code;
+    }
+
+    /** "United States · CA": the country's name and the subdivision code. Subdivision names are not bundled, so the code stays. */
+    private function region(string $code): string
+    {
+        [$country, $subdivision] = explode('-', $code, 2) + [1 => ''];
+
+        return $this->country($country).' · '.$subdivision;
+    }
+
+    /** The language's name in the interface language ("German"), or its code when ICU does not know it. */
+    private function language(string $code): string
+    {
+        $name = class_exists(Locale::class) ? Locale::getDisplayLanguage($code, app()->getLocale()) : '';
+
+        return is_string($name) && $name !== '' && $name !== $code ? mb_convert_case($name, MB_CASE_TITLE) : $code;
     }
 
     /**

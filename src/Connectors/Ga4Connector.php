@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Metribay\Core\Connectors;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Response;
 
 final class Ga4Connector extends AbstractConnector
 {
@@ -12,7 +13,7 @@ final class Ga4Connector extends AbstractConnector
 
     /** Breakdown dimensions and the GA4 dimension that answers each. */
     private const DIMENSIONS = ['referrer' => 'sessionSource', 'landing_page' => 'landingPage', 'campaign' => 'sessionCampaignName',
-        'country' => 'countryId', 'device' => 'deviceCategory', 'goal' => 'eventName'];
+        'country' => 'countryId', 'device' => 'deviceCategory', 'goal' => 'eventName', 'region' => 'regionId', 'language' => 'languageCode'];
 
     /** GA4 keeps revising the last three days; Metribay marks them provisional. */
     private const PROVISIONAL_DAYS = 3;
@@ -31,7 +32,7 @@ final class Ga4Connector extends AbstractConnector
          * leave rare items out (thresholding, the "(other)" row, the row limit), because they only list the largest ones.
          */
         $report = function (CarbonImmutable $from, CarbonImmutable $end, array $dimensions, array $metrics, bool $strict, array $extra = []) use ($property, $source, $token): array {
-            $data = $this->json($this->http->request('POST', 'https://analyticsdata.googleapis.com/v1beta/properties/'.$property.':runReport', [
+            $response = $this->http->request('POST', 'https://analyticsdata.googleapis.com/v1beta/properties/'.$property.':runReport', [
                 'headers' => ['Authorization' => 'Bearer '.$token],
                 'json' => $extra + [
                     'dateRanges' => [['startDate' => $from->toDateString(), 'endDate' => $end->toDateString()]],
@@ -39,7 +40,12 @@ final class Ga4Connector extends AbstractConnector
                     'metrics' => array_map(fn (string $name): array => ['name' => $name], $metrics),
                     'keepEmptyRows' => $strict, 'limit' => '250000',
                 ],
-            ]), 'GA4');
+            ]);
+            // Quota and rate limits arrive as 429, or as 403 with status RESOURCE_EXHAUSTED; they are not an access problem.
+            if ($this->quotaRefused($response)) {
+                throw new RequestLimited('GA4');
+            }
+            $data = $this->json($response, 'GA4');
             $metadata = $this->object($data['metadata'] ?? null, 'GA4');
             $actualTimezone = $this->text($metadata['timeZone'] ?? null, 'GA4 property timezone');
             $utcAliases = ['UTC', 'Etc/UTC', 'Etc/GMT', 'GMT'];
@@ -164,7 +170,7 @@ final class Ga4Connector extends AbstractConnector
                 foreach ($rows as $row) {
                     $item = $row['dimensions'][0];
                     // "(not set)", "(direct)", "(organic)": GA4's placeholders, not referrers, pages or campaigns.
-                    if (! in_array($dimension, ['country', 'device'], true) && preg_match('/^\(.*\)$/D', $item)) {
+                    if (! in_array($dimension, ['country', 'device', 'region', 'language'], true) && preg_match('/^\(.*\)$/D', $item)) {
                         continue;
                     }
                     $items[] = $dimension === 'goal'
@@ -176,10 +182,32 @@ final class Ga4Connector extends AbstractConnector
             });
         }
         $breakdowns = Breakdowns::collect($source->breakdownLists ? $fetchers : [], $today, self::PROVISIONAL_DAYS);
-        $months = Breakdowns::months($source->breakdownLists ? $fetchers : [], $source->breakdownMonths, $today, self::PROVISIONAL_DAYS);
+        $months = Breakdowns::months($source->breakdownLists ? $fetchers : [], $source->breakdownMonths, $today, self::PROVISIONAL_DAYS, $breakdowns['limited']);
 
         return new CollectionResult(daily: $daily, periods: $periods, channelDays: $channelDays, breakdowns: $breakdowns['rows'],
             breakdownDimensions: $breakdowns['dimensions'], breakdownErrors: $errors + $breakdowns['errors'] + $months['errors'], breakdownMonths: $months['months']);
+    }
+
+    /** HTTP 429, or 403 whose status or reason says a quota or rate limit is used up (not a permission problem). */
+    private function quotaRefused(Response $response): bool
+    {
+        if ($response->status() === 429) {
+            return true;
+        }
+        if ($response->status() !== 403) {
+            return false;
+        }
+        if ($response->json('error.status') === 'RESOURCE_EXHAUSTED') {
+            return true;
+        }
+        $errors = $response->json('error.errors');
+        foreach (is_array($errors) ? $errors : [] as $error) {
+            if (is_array($error) && in_array($error['reason'] ?? null, ['rateLimitExceeded', 'userRateLimitExceeded', 'quotaExceeded', 'dailyLimitExceeded'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -19,7 +19,7 @@ final class Breakdowns
         'shopping', 'display', 'affiliates', 'campaign', 'other_paid', 'other'];
 
     /** Dimensions stored per reporting window. Channels are stored per day, except where a provider only reports windows. */
-    public const DIMENSIONS = ['channel', 'referrer', 'landing_page', 'campaign', 'country', 'device', 'goal'];
+    public const DIMENSIONS = ['channel', 'referrer', 'landing_page', 'campaign', 'country', 'device', 'goal', 'region', 'language'];
 
     public const DEVICES = ['desktop', 'mobile', 'tablet', 'other'];
 
@@ -78,6 +78,20 @@ final class Breakdowns
         return preg_match('/^[A-Z]{2}$/D', $code) && ! in_array($code, ['XX', 'ZZ', 'AA'], true) ? $code : 'unknown';
     }
 
+    /** An ISO 3166-2 subdivision code such as "US-CA" in upper case, or "unknown". Names are never stored: they differ between providers. */
+    public static function region(string $code): string
+    {
+        $code = strtoupper(str_replace('_', '-', trim($code)));
+
+        return preg_match('/^[A-Z]{2}-[A-Z0-9]{1,3}$/D', $code) && ! in_array(substr($code, 0, 2), ['XX', 'ZZ', 'AA'], true) ? $code : 'unknown';
+    }
+
+    /** The primary language subtag in lower case ("en" for "en-GB" and "en_us"), or "unknown". Regional variants are one language. */
+    public static function language(string $code): string
+    {
+        return preg_match('/^([A-Za-z]{2,3})(?:[-_][A-Za-z0-9]+)*$/D', trim($code), $match) === 1 ? strtolower($match[1]) : 'unknown';
+    }
+
     /**
      * The reporting windows ending today: 7, 30 and 90 days and the window before each.
      *
@@ -120,12 +134,12 @@ final class Breakdowns
      *
      * @param  array<string, Closure(list<array{days: int, previous: bool, from: CarbonImmutable, end: CarbonImmutable}>): array<int, list<array<string, mixed>>>>  $fetchers
      * @param  int  $provisionalDays  Trailing days the provider may still revise (today only, or GA4's last three days).
-     * @return array{rows: list<array<string, mixed>>, dimensions: list<string>, errors: array<string, string>}
+     * @return array{rows: list<array<string, mixed>>, dimensions: list<string>, errors: array<string, string>, limited: bool}
      */
     public static function collect(array $fetchers, CarbonImmutable $today, int $provisionalDays = 1): array
     {
         $windows = self::windows($today);
-        $out = ['rows' => [], 'dimensions' => [], 'errors' => []];
+        $out = ['rows' => [], 'dimensions' => [], 'errors' => [], 'limited' => false];
         foreach ($fetchers as $dimension => $fetch) {
             try {
                 $byWindow = $fetch($windows);
@@ -139,6 +153,12 @@ final class Breakdowns
                 }
                 array_push($out['rows'], ...$rows);
                 $out['dimensions'][] = $dimension;
+            } catch (RequestLimited $exception) {
+                // The provider's quota is used up: the remaining lists would fail the same way, so none is requested.
+                $out['errors'][$dimension] = $exception->getMessage();
+                $out['limited'] = true;
+
+                break;
             } catch (ConnectorException $exception) {
                 $out['errors'][$dimension] = $exception->getMessage();
             }
@@ -153,11 +173,15 @@ final class Breakdowns
      *
      * @param  array<string, Closure(list<array{days: int, previous: bool, from: CarbonImmutable, end: CarbonImmutable}>): array<int, list<array<string, mixed>>>>  $fetchers
      * @param  list<string>  $months  Months (Y-m) not archived yet.
+     * @param  bool  $limited  The provider already refused a request for its quota in this collection: nothing is requested.
      * @return array{months: list<array{dimension: string, month: string, start_date: string, end_date: string, is_partial: bool, rows: list<array{item: string, visits: float|null, visitors: float|null, conversions: float|null}>}>, errors: array<string, string>}
      */
-    public static function months(array $fetchers, array $months, CarbonImmutable $today, int $provisionalDays = 1): array
+    public static function months(array $fetchers, array $months, CarbonImmutable $today, int $provisionalDays = 1, bool $limited = false): array
     {
         $out = ['months' => [], 'errors' => []];
+        if ($limited) {
+            return $out;
+        }
         $final = $today->subDays($provisionalDays);
         foreach (array_slice(array_values(array_unique($months)), 0, self::MONTHS_PER_COLLECTION) as $month) {
             if (preg_match('/^\d{4}-\d{2}$/D', $month) !== 1) {
@@ -172,6 +196,10 @@ final class Breakdowns
             foreach ($fetchers as $dimension => $fetch) {
                 try {
                     $rows = self::top($dimension, $fetch($window)[0] ?? []);
+                } catch (RequestLimited $exception) {
+                    $out['errors']['month:'.$dimension] = $exception->getMessage();
+
+                    return $out;
                 } catch (ConnectorException $exception) {
                     $out['errors']['month:'.$dimension] = $exception->getMessage();
 
@@ -226,6 +254,8 @@ final class Breakdowns
                 'channel' => self::channel($item),
                 'device' => self::device($item),
                 'country' => self::country($item),
+                'region' => self::region($item),
+                'language' => self::language($item),
                 default => mb_substr(preg_replace('/[\x00-\x1F\x7F]/u', '', $item) ?? '', 0, 1000),
             };
             if ($item === '') {
@@ -238,10 +268,14 @@ final class Breakdowns
             }
             if (isset($items[$item])) {
                 // Two provider items became one: visits and conversions add up, visitors would count people twice.
+                // A provider that only counts visitors (Umami) has nothing else to rank by, so its visitors add up:
+                // slightly high if one person used both, instead of the item vanishing.
+                $visitorsOnly = $items[$item]['visits'] === null && $values['visits'] === null;
                 foreach (['visits', 'conversions'] as $measure) {
                     $items[$item][$measure] = $items[$item][$measure] === null && $values[$measure] === null ? null : ($items[$item][$measure] ?? 0.0) + ($values[$measure] ?? 0.0);
                 }
-                $items[$item]['visitors'] = null;
+                $items[$item]['visitors'] = $visitorsOnly && ($items[$item]['visitors'] !== null || $values['visitors'] !== null)
+                    ? ($items[$item]['visitors'] ?? 0.0) + ($values['visitors'] ?? 0.0) : null;
 
                 continue;
             }

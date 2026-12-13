@@ -14,6 +14,7 @@ use Metribay\Core\Connectors\Ga4Connector;
 use Metribay\Core\Connectors\MatomoConnector;
 use Metribay\Core\Connectors\PlausibleConnector;
 use Metribay\Core\Connectors\PostHogConnector;
+use Metribay\Core\Connectors\RequestLimited;
 use Metribay\Core\Connectors\SourceConfiguration;
 use Metribay\Core\Connectors\UmamiConnector;
 
@@ -30,7 +31,38 @@ final class AudienceBreakdownsConnectorTest extends FixtureTestCase
         }
         $this->assertSame(['desktop', 'desktop', 'mobile', 'mobile', 'tablet', 'other'], array_map(Breakdowns::device(...), ['Desktop', 'laptop', 'smartphone', 'Phablet', 'Tablet', 'smart tv']));
         $this->assertSame(['US', 'unknown', 'unknown'], array_map(Breakdowns::country(...), ['us', 'XX', '(not set)']));
+        $this->assertSame(['US-CA', 'DE-BY', 'unknown', 'unknown', 'unknown', 'unknown'], array_map(Breakdowns::region(...), ['us-ca', 'DE_BY', '(not set)', 'CA', 'California', 'XX-01']));
+        $this->assertSame(['en', 'en', 'zh', 'pt', 'unknown', 'unknown', 'unknown'], array_map(Breakdowns::language(...), ['en-US', 'en_gb', 'ZH-cn', 'pt', '(not set)', 'c', '']));
         $this->assertSame(array_values(array_unique(Breakdowns::CHANNELS)), Breakdowns::CHANNELS);
+    }
+
+    public function test_visitors_only_items_add_up_when_they_become_one_and_a_rate_limit_stops_the_remaining_lists(): void
+    {
+        $today = CarbonImmutable::parse('2026-10-25', 'UTC');
+        $asked = [];
+        $result = Breakdowns::collect([
+            // A provider that counts visitors only (Umami): laptops join desktops and regional languages join one language.
+            'device' => Breakdowns::perWindow(fn (): array => [['item' => 'desktop', 'visitors' => 4.0], ['item' => 'laptop', 'visitors' => 3.0], ['item' => 'mobile', 'visitors' => 2.0]]),
+            'language' => Breakdowns::perWindow(fn (): array => [['item' => 'en-US', 'visitors' => 5.0], ['item' => 'en-GB', 'visitors' => 2.0], ['item' => 'de', 'visitors' => 1.0]]),
+            'region' => Breakdowns::perWindow(function () use (&$asked): array {
+                $asked[] = 'region';
+
+                throw new RequestLimited('Synthetic');
+            }),
+            'goal' => Breakdowns::perWindow(function () use (&$asked): array {
+                $asked[] = 'goal';
+
+                return [];
+            }),
+        ], $today);
+        $this->assertSame(['device', 'language'], $result['dimensions']);
+        $this->assertSame(['region'], array_keys($result['errors']));
+        $this->assertStringContainsString('limiting requests', $result['errors']['region']);
+        $this->assertSame(['region'], $asked, 'No list is requested after the provider refused one for its quota.');
+        $current = fn (string $dimension): array => array_values(array_map(fn (array $row): array => [$row['item'], $row['visits'], $row['visitors']],
+            array_filter($result['rows'], fn (array $row): bool => $row['dimension'] === $dimension && $row['days'] === 7 && ! $row['previous'])));
+        $this->assertSame([['desktop', null, 7.0], ['mobile', null, 2.0]], $current('device'));
+        $this->assertSame([['en', null, 7.0], ['de', null, 1.0]], $current('language'));
     }
 
     public function test_collection_merges_ranks_and_keeps_a_failing_dimension_apart(): void
@@ -69,6 +101,8 @@ final class AudienceBreakdownsConnectorTest extends FixtureTestCase
                 ['sessionSource'] => [$this->ga4Row(['google'], [3, 2]), $this->ga4Row(['(direct)'], [1, 1])],
                 ['eventName'] => [$this->ga4Row(['sign_up'], [2, 2]), $this->ga4Row(['page_view'], [0, 3])],
                 ['countryId'] => [$this->ga4Row(['DE'], [4, 3]), $this->ga4Row(['(not set)'], [1, 1])],
+                ['regionId'] => [$this->ga4Row(['DE-BY'], [3, 2]), $this->ga4Row(['(not set)'], [2, 2])],
+                ['languageCode'] => [$this->ga4Row(['de-de'], [2, 2]), $this->ga4Row(['de-at'], [1, 1]), $this->ga4Row(['en-us'], [1, 1]), $this->ga4Row(['(not set)'], [1, 1])],
                 default => [],
             };
             if ($dimensions !== [] && $dimensions[0] !== 'date') {
@@ -85,13 +119,16 @@ final class AudienceBreakdownsConnectorTest extends FixtureTestCase
         $this->assertSame(['bounces' => 1.0, 'conversions' => 2.0, 'pageviews' => 8.0, 'visit_duration' => 80.0, 'visitors' => 3.0, 'visits' => 4.0], $this->valuesOn($result->daily, '2026-10-24'));
         $this->assertSame(0.0, $this->valuesOn($result->daily, '2026-10-25')['conversions']);
         $this->assertSame([['date' => '2026-10-24', 'visits' => ['organic_search' => 3.0, 'shopping' => 1.0], 'is_partial' => true], ['date' => '2026-10-25', 'visits' => ['direct' => 1.0], 'is_partial' => true]], $result->channelDays);
-        $this->assertSame(['referrer', 'landing_page', 'campaign', 'country', 'device', 'goal'], $result->breakdownDimensions);
+        $this->assertSame(['referrer', 'landing_page', 'campaign', 'country', 'device', 'goal', 'region', 'language'], $result->breakdownDimensions);
         $this->assertSame([], $result->breakdownErrors);
         $this->assertSame([['google', 3.0, 2.0]], $this->items($result, 'referrer'));
         // Thresholded top lists are accepted; "(not set)" countries are unknown, and events without key events are no goals.
         $this->assertSame([['DE', 4.0, 3.0], ['unknown', 1.0, 1.0]], $this->items($result, 'country'));
         $this->assertSame([['sign_up', null, 2.0]], $this->items($result, 'goal'));
-        $this->assertSame(1 + 2 + 1 + 6 * 6, count($reports));
+        // Regions are ISO 3166-2 codes and languages lose their region: de-de and de-at are German, visits add up, visitors do not.
+        $this->assertSame([['DE-BY', 3.0, 2.0], ['unknown', 2.0, 2.0]], $this->items($result, 'region'));
+        $this->assertSame([['de', 3.0, null], ['en', 1.0, 1.0], ['unknown', 1.0, 1.0]], $this->items($result, 'language'));
+        $this->assertSame(1 + 2 + 1 + 8 * 6, count($reports));
     }
 
     public function test_plausible_reads_channels_goal_completions_and_top_lists(): void
@@ -149,6 +186,9 @@ final class AudienceBreakdownsConnectorTest extends FixtureTestCase
                     'referrer' => Http::response([['x' => '', 'y' => 4], ['x' => 'news.example', 'y' => 2]]),
                     'event' => Http::response([['x' => 'signup', 'y' => 5]]),
                     'utmCampaign' => Http::response(['error' => 'Bad request'], 400),
+                    'device' => Http::response([['x' => 'desktop', 'y' => 4], ['x' => 'laptop', 'y' => 3], ['x' => 'mobile', 'y' => 2]]),
+                    'region' => Http::response([['x' => 'US-CA', 'y' => 3], ['x' => 'us_ca', 'y' => 1], ['x' => 'DE-BY', 'y' => 2], ['x' => 'Bavaria', 'y' => 1]]),
+                    'language' => Http::response([['x' => 'en-US', 'y' => 5], ['x' => 'en-GB', 'y' => 2], ['x' => 'de-DE', 'y' => 1]]),
                     default => Http::response([]),
                 };
             }
@@ -163,6 +203,55 @@ final class AudienceBreakdownsConnectorTest extends FixtureTestCase
         $this->assertSame([['news.example', 2.0, null]], $this->items($result, 'referrer', 'visitors'));
         $this->assertSame([['signup', null, 5.0]], $this->items($result, 'goal'));
         $this->assertSame(['campaign'], array_keys($result->breakdownErrors));
+        // Visitors only: laptops join desktops, regional variants and spellings join one item, and neither disappears.
+        $this->assertSame([['desktop', 7.0, null], ['mobile', 2.0, null]], $this->items($result, 'device', 'visitors'));
+        $this->assertSame([['US-CA', 4.0, null], ['DE-BY', 2.0, null], ['unknown', 1.0, null]], $this->items($result, 'region', 'visitors'));
+        $this->assertSame([['en', 7.0, null], ['de', 1.0, null]], $this->items($result, 'language', 'visitors'));
+    }
+
+    public function test_ga4_quota_and_rate_limit_responses_are_named_and_stop_the_remaining_lists(): void
+    {
+        $status = 0;
+        $body = [];
+        $lists = 0;
+        Http::fake(function (Request $request) use (&$status, &$body, &$lists) {
+            if (str_contains($request->url(), '/token')) {
+                return Http::response(['access_token' => 'synthetic-google-token']);
+            }
+            $dimensions = array_column($request['dimensions'], 'name');
+            if ($dimensions === ['date'] || $dimensions === [] || $dimensions === ['date', 'sessionDefaultChannelGroup']) {
+                $rows = $dimensions === ['date'] ? [$this->ga4Row(['20261024'], [3, 4, 8, 3, 20, 2])] : [];
+
+                return Http::response(['metadata' => ['timeZone' => 'UTC'], 'rowCount' => count($rows), 'rows' => $rows,
+                    'dimensionHeaders' => array_map(fn (string $name): array => ['name' => $name], $dimensions), 'metricHeaders' => array_map(fn (string $name): array => ['name' => $name], array_column($request['metrics'], 'name'))]);
+            }
+            $lists++;
+
+            return Http::response($body, $status);
+        });
+        foreach ([[429, ['error' => ['status' => 'RESOURCE_EXHAUSTED']]], [403, ['error' => ['status' => 'RESOURCE_EXHAUSTED', 'message' => 'Exhausted property tokens for a project.']]],
+            [403, ['error' => ['errors' => [['reason' => 'rateLimitExceeded']]]]]] as [$status, $body]) {
+            $lists = 0;
+            $result = (new Ga4Connector($this->http()))->collect(new SourceConfiguration('ga4', ['property_id' => '123', 'days' => 2, 'period_days' => [], 'breakdown_months' => []]), $this->googleCredentials(), $this->now());
+
+            $this->assertSame(1, $lists, 'After the first refused list no other list is requested.');
+            $this->assertSame(['referrer'], array_keys($result->breakdownErrors));
+            $this->assertStringContainsString('limiting requests', $result->breakdownErrors['referrer']);
+            $this->assertStringNotContainsString('Exhausted', $result->breakdownErrors['referrer'], 'The provider response is never shown.');
+            $this->assertSame([], $result->breakdownDimensions);
+            $this->assertNotEmpty($result->daily, 'The daily metrics are still saved.');
+        }
+    }
+
+    public function test_ga4_forbidden_without_a_quota_status_stays_an_access_error(): void
+    {
+        Http::fake(fn (Request $request) => str_contains($request->url(), '/token')
+            ? Http::response(['access_token' => 'synthetic-google-token'])
+            : Http::response(['error' => ['status' => 'PERMISSION_DENIED']], 403));
+
+        $this->expectException(ConnectorException::class);
+        $this->expectExceptionMessageMatches('/HTTP 403\. Check access/');
+        (new Ga4Connector($this->http()))->collect(new SourceConfiguration('ga4', ['property_id' => '123', 'days' => 2, 'period_days' => []]), $this->googleCredentials(), $this->now());
     }
 
     public function test_matomo_reads_channels_by_referrer_type_goal_conversions_and_top_lists(): void

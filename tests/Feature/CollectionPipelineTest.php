@@ -244,21 +244,21 @@ class CollectionPipelineTest extends TestCase
                 });
             });
             $this->assertSame('success', app(Collector::class)->run($source)->status);
-            $this->assertSame(42, $lists, 'Seven lists in six windows on the first sync.');
+            $this->assertSame(54, $lists, 'Nine lists in six windows on the first sync.');
             $this->assertSame(6, BreakdownRow::query()->count());
             // Four hours later the metrics sync again, the lists do not.
             $this->travel(4)->hours();
             $this->assertSame('success', app(Collector::class)->run($source)->status);
-            $this->assertSame(42, $lists);
+            $this->assertSame(54, $lists);
             // From 20 hours on, the lists refresh in this source's own slot of the day's six four-hour syncs, chosen by its ID ...
             $hour = collect(range(6, 11))->first(fn (int $hour): bool => intdiv($hour, 4) !== $source->id % 6);
             $this->travelTo(CarbonImmutable::parse('2026-10-26T00:00:00Z')->setHour($hour));
             app(Collector::class)->run($source);
-            $this->assertSame(42, $lists, 'Outside its slot a source waits.');
+            $this->assertSame(54, $lists, 'Outside its slot a source waits.');
             // ... and from 26 hours on in any sync, so a missed slot never leaves them stale for long.
             $this->travelTo(CarbonImmutable::parse('2026-10-26T12:00:00Z'));
             app(Collector::class)->run($source);
-            $this->assertSame(84, $lists);
+            $this->assertSame(108, $lists);
             $this->assertSame(6, BreakdownRow::query()->count());
         });
     }

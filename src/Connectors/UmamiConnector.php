@@ -11,7 +11,7 @@ final class UmamiConnector extends AbstractConnector
 {
     /** Breakdown dimensions and the Umami metrics type that answers each (Umami 2.x and 3.x names). */
     private const DIMENSIONS = ['channel' => 'channel', 'referrer' => 'referrer', 'landing_page' => 'entry', 'campaign' => 'utmCampaign',
-        'country' => 'country', 'device' => 'device', 'goal' => 'event'];
+        'country' => 'country', 'device' => 'device', 'goal' => 'event', 'region' => 'region', 'language' => 'language'];
 
     public function collect(SourceConfiguration $source, array $credentials, CarbonImmutable $now): CollectionResult
     {
@@ -46,6 +46,9 @@ final class UmamiConnector extends AbstractConnector
             if ($response->status() === 401 && isset($credentials['username'], $credentials['password'])) {
                 $token = $login();
                 $response = $this->http->request('GET', $base.$path, ['headers' => ['Authorization' => 'Bearer '.$token], 'query' => $query]);
+            }
+            if ($response->status() === 429) {
+                throw new RequestLimited('Umami');
             }
             if ($response->status() !== 200) {
                 throw new ConnectorException('Umami returned HTTP '.$response->status().'. Check authentication and website access.');
@@ -159,7 +162,7 @@ final class UmamiConnector extends AbstractConnector
             });
         }
         $breakdowns = Breakdowns::collect($source->breakdownLists ? $fetchers : [], $today);
-        $months = Breakdowns::months($source->breakdownLists ? $fetchers : [], $source->breakdownMonths, $today);
+        $months = Breakdowns::months($source->breakdownLists ? $fetchers : [], $source->breakdownMonths, $today, 1, $breakdowns['limited']);
 
         return new CollectionResult(daily: $daily, periods: $periods, breakdowns: $breakdowns['rows'], breakdownDimensions: $breakdowns['dimensions'],
             breakdownErrors: $breakdowns['errors'] + $months['errors'], breakdownMonths: $months['months']);

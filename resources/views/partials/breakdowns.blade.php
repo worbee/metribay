@@ -14,14 +14,16 @@
     // The provider names the source; two sources of one provider add their labels.
     $kinds = collect(array_keys($reports))->map(fn ($id) => $sourcesById->get($id)['kind'])->countBy();
     $sourceNames = collect(array_keys($reports))->mapWithKeys(fn ($id) => [$id => ($providerNames[$sourcesById->get($id)['kind']] ?? $sourcesById->get($id)['kind']).($kinds[$sourcesById->get($id)['kind']] > 1 ? ' · '.$sourcesById->get($id)['label'] : '')])->all();
-    $itemHeadings = ['channel' => __('Channel'), 'referrer' => __('Referrer'), 'landing_page' => __('Landing page'), 'campaign' => __('Campaign'), 'country' => __('Country'), 'device' => __('Device'), 'goal' => __('Goal')];
+    $itemHeadings = ['channel' => __('Channel'), 'referrer' => __('Referrer'), 'landing_page' => __('Landing page'), 'campaign' => __('Campaign'), 'country' => __('Country'), 'region' => __('Region'), 'device' => __('Device'), 'language' => __('Language'), 'goal' => __('Goal')];
     $explanations = [
         'channel' => __('Where visits came from, grouped into the same channels for every analytics provider.'),
         'referrer' => __('Sites and sources that sent visits; visits without a referrer are under Direct in Channels.'),
         'landing_page' => __('The first page of each visit.'),
         'campaign' => __('Visits from links tagged with utm_campaign.'),
         'country' => __('Where visitors were, as the analytics provider located them.'),
+        'region' => __('The state, province or other region within a country, as the analytics provider located it. Shown as the country and the region code.'),
         'device' => __('Visits by kind of device. Laptops count as desktop.'),
+        'language' => __('The language set in the visitor\'s browser. Regional variants such as English (UK) and English (US) count as one language.'),
         'goal' => __('Goals and key events completed, as configured in the analytics provider.'),
     ];
     $percent = fn (float $share): string => \Illuminate\Support\Number::format(100 * $share, maxPrecision: 100 * $share < 10 ? 1 : 0, locale: $locale).'%';

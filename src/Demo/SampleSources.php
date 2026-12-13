@@ -206,7 +206,7 @@ final class SampleSources
      * channels per day (Umami: per window, as visitors), top lists per 7, 30 and 90-day window and the window before,
      * visits or visitors as the provider counts them. Crawler visits are Direct, bounce and last no time.
      *
-     * Options: channels, landing_pages, referrers, campaigns, countries, goals (name => share), bounce (share of human visits),
+     * Options: channels, landing_pages, referrers, campaigns, countries, regions, languages, goals (name => share), bounce (share of human visits),
      * duration (average seconds of a human visit), conversion (goal completions per visit).
      *
      * @param  array<int, int>  $visits  Human visits by days ago.
@@ -259,6 +259,14 @@ final class SampleSources
         if ($kind === 'umami') {
             $lists = ['channel' => $channels] + $lists;
             $coverage['channel'] = 1.0;
+        }
+        if (in_array($kind, ['ga4', 'umami'], true)) {
+            // Regions and browser languages are read from Google Analytics and Umami only.
+            $lists['region'] = $options['regions'] ?? ['US-CA' => 0.09, 'US-NY' => 0.07, 'US-TX' => 0.05, 'GB-ENG' => 0.07, 'DE-BE' => 0.05, 'DE-BY' => 0.04, 'CA-ON' => 0.04,
+                'FR-IDF' => 0.04, 'IN-KA' => 0.03, 'NL-NH' => 0.03, 'AU-NSW' => 0.02, 'SE-AB' => 0.02, 'unknown' => 0.02];
+            $lists['language'] = $options['languages'] ?? ['en' => 0.62, 'de' => 0.13, 'fr' => 0.06, 'es' => 0.05, 'nl' => 0.04, 'pt' => 0.03, 'it' => 0.02, 'pl' => 0.02, 'sv' => 0.02, 'ja' => 0.01];
+            $coverage['region'] = 0.94;
+            $coverage['language'] = 1.0;
         }
         $rows = [];
         $windowNoise = $noise->fork('windows');
