@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.2.0 — 2026-12-13
+
 - **Regions and languages in Locations and devices.** Google Analytics 4 and Umami sources now also report **Regions** (as an ISO 3166-2 code, shown as the country and the code, for example "United States · CA") and **Languages** (the browser language; `en-GB` and `en-US` count as one English), top 100 per 7, 30 and 90-day window like the other lists. The tabs appear once a source has stored rows; Plausible, Matomo and PostHog sources do not report them. They read `regionId` and `languageCode` (GA4) and the `region` and `language` metrics (Umami): twelve more provider requests per source and day (two lists, six windows). No migration. New strings for the interface languages follow (Regions, Languages, Region and two explanations).
 - **Quota and rate limits are named, and stop the run.** When Google Analytics answers 429, or 403 with a quota status, or Umami answers 429, the data source now says the provider is limiting requests (new `RequestLimited`, a `ConnectorException`) instead of "returned HTTP 403. Check access". The remaining lists and closed-month reads are not requested in that run; stored lists stay and the next sync retries. Any other 403 is still an access error. No migration.
 - **Visitors-only lists keep merged items.** Umami counts visitors only, so when two of its items became one (laptops with desktops, or one language's variants) the merged item had no value and disappeared. Their visitors now add up, which can count a person who used both twice. Providers that report visits are unchanged. No migration.
