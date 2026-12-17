@@ -59,5 +59,7 @@ return [
     // Extra route names (patterns allowed) that keep unfinished data source setup, such as host sign-in round trips.
     'source_setup' => ['routes' => []],
     // Switch collection off for an installation that only shows stored data, such as the demo database (docs/DEMO_DATA.md).
-    'collection' => ['enabled' => (bool) env('METRIBAY_COLLECTION_ENABLED', true), 'revision_overlap_days' => 7, 'days' => 180, 'period_days' => [7, 30, 90]],
+    // spread_minutes: scheduled syncs start each source at its own fixed offset in this window, so providers see a
+    // steady trickle instead of every source at the top of the hour. 0 starts them all at once.
+    'collection' => ['enabled' => (bool) env('METRIBAY_COLLECTION_ENABLED', true), 'spread_minutes' => (int) env('METRIBAY_COLLECTION_SPREAD_MINUTES', 15), 'revision_overlap_days' => 7, 'days' => 180, 'period_days' => [7, 30, 90]],
 ];

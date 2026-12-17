@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Metribay\Core\Connectors\SafeHttpClient;
+use Metribay\Core\Jobs\CollectionAttemptFailed;
 use Metribay\Core\Jobs\CollectSource;
 use Metribay\Core\Models\BreakdownRow;
 use Metribay\Core\Models\Connection;
@@ -202,8 +203,8 @@ class CollectionPipelineTest extends TestCase
         try {
             dispatch_sync(new CollectSource($this->workspace->id, $source->id));
             $this->fail('Worker failures must retry.');
-        } catch (\RuntimeException $error) {
-            $this->assertStringContainsString('safe error category', $error->getMessage());
+        } catch (CollectionAttemptFailed $error) {
+            $this->assertSame(CollectionAttemptFailed::MESSAGE, $error->getMessage());
         }
         $this->assertSame('failed', DB::table('sync_runs')->value('status'));
         $this->expectException(\LogicException::class);

@@ -6,6 +6,7 @@ namespace Metribay\Core\Connectors;
 
 use Carbon\CarbonImmutable;
 use Firebase\JWT\JWT;
+use Illuminate\Http\Client\Response;
 
 /** Full-window activity recomputation handles late merges and force pushes. */
 final class GitHubConnector extends AbstractConnector implements ListsDeploymentEnvironments
@@ -285,7 +286,7 @@ GRAPHQL;
                 // GitHub rejects permissions that the installation was not granted.
                 throw new GitHubDeploymentAccess;
             }
-            $data = $this->json($response, 'GitHub installation authentication', 201);
+            $data = $this->github($response, 'GitHub installation authentication', 201);
             $fresh = $this->text($data['token'] ?? null, 'GitHub installation token');
             $expires = $this->timestamp($data['expires_at'] ?? null, 'GitHub');
             if ($expires <= $now->addMinute()) {
@@ -306,8 +307,12 @@ GRAPHQL;
                 $token = $tokenExpires = null;
                 $response = $send();
             }
-            $data = $this->json($response, 'GitHub');
+            $data = $this->github($response, 'GitHub');
             if (! empty($data['errors'])) {
+                $types = self::errorTypes($data['errors']);
+                if (in_array('RATE_LIMITED', $types, true)) {
+                    throw new ProviderRequestLimit;
+                }
                 if ($query === self::REPOSITORY && is_array($data['errors'])
                     && array_all($data['errors'], fn ($error): bool => is_array($error) && ($error['type'] ?? null) === 'NOT_FOUND'
                         && ($error['path'] ?? ['repository']) === ['repository'])) {
@@ -316,7 +321,7 @@ GRAPHQL;
                 if (in_array($query, [self::DEPLOYMENTS, self::DEPLOYMENT_ENVIRONMENTS], true) && $this->forbidden($data['errors'])) {
                     throw new GitHubDeploymentAccess;
                 }
-                throw new ConnectorException('GitHub returned GraphQL errors or partial data. Check permissions and rate limits.');
+                throw new ConnectorException('GitHub returned GraphQL errors or partial data'.($types === [] ? '' : ' ('.implode(', ', $types).')').'. Check permissions and rate limits.');
             }
             $root = $this->object($data['data'] ?? null, 'GitHub');
 
@@ -325,6 +330,44 @@ GRAPHQL;
     }
 
     /** True when every GraphQL error says the token may not read the requested data. */
+    /**
+     * GitHub signals its primary and secondary rate limits with 429, or 403 plus an exhausted budget or Retry-After.
+     * Those become ProviderRequestLimit, so the job waits for the next scheduled sync instead of retrying into the limit.
+     *
+     * @return array<string, mixed>
+     */
+    private function github(Response $response, string $label, int $status = 200): array
+    {
+        if ($response->status() === 429 || ($response->status() === 403
+            && ($response->header('X-RateLimit-Remaining') === '0' || $response->header('Retry-After') !== ''))) {
+            throw new ProviderRequestLimit;
+        }
+
+        return $this->json($response, $label, $status);
+    }
+
+    /**
+     * GitHub's GraphQL error types are a fixed upper-case vocabulary (NOT_FOUND, FORBIDDEN, RATE_LIMITED, …); messages
+     * are not kept because they can quote repository or user names.
+     *
+     * @return list<string>
+     */
+    private static function errorTypes(mixed $errors): array
+    {
+        $types = [];
+        foreach (is_array($errors) ? $errors : [] as $error) {
+            $type = is_array($error) ? ($error['type'] ?? null) : null;
+            if (is_string($type) && preg_match('/^[A-Z][A-Z_]{0,39}$/D', $type)) {
+                $types[$type] = true;
+            }
+            if (count($types) === 3) {
+                break;
+            }
+        }
+
+        return array_keys($types);
+    }
+
     private function forbidden(mixed $errors): bool
     {
         if (! is_array($errors) || ! array_is_list($errors)) {

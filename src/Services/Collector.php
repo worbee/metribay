@@ -5,7 +5,9 @@ namespace Metribay\Core\Services;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Metribay\Core\Connectors\ConnectorException;
 use Metribay\Core\Connectors\ConnectorRegistry;
+use Metribay\Core\Connectors\ProviderRequestLimit;
 use Metribay\Core\Connectors\SourceConfiguration;
 use Metribay\Core\Contracts\ConnectionCredentials;
 use Metribay\Core\Contracts\PageSpeedCredentials;
@@ -60,19 +62,34 @@ class Collector
                     return;
                 }
                 $rows = $this->store->persist($fresh, $result, $now);
-                $fresh->forceFill(['last_success_at' => $finished, 'consecutive_failures' => 0, 'error_code' => null])->save();
+                $fresh->forceFill(['last_success_at' => $finished, 'consecutive_failures' => 0, 'error_code' => null, 'error_detail' => null])->save();
                 $run->update(['status' => 'success', 'rows_written' => $rows, 'finished_at' => $finished]);
             });
         } catch (\Throwable $error) {
             $code = class_basename($error);
-            DB::transaction(function () use ($source, $run, $code): void {
+            $detail = self::errorDetail($error);
+            DB::transaction(function () use ($source, $run, $code, $detail): void {
                 $finished = CarbonImmutable::now('UTC');
-                Source::query()->whereKey($source->id)->update(['last_error_at' => $finished, 'consecutive_failures' => DB::raw('consecutive_failures + 1'), 'error_code' => $code]);
-                $run->update(['status' => 'failed', 'error_code' => $code, 'finished_at' => $finished]);
+                Source::query()->whereKey($source->id)->update(['last_error_at' => $finished, 'consecutive_failures' => DB::raw('consecutive_failures + 1'), 'error_code' => $code, 'error_detail' => $detail]);
+                $run->update(['status' => 'failed', 'error_code' => $code, 'error_detail' => $detail, 'finished_at' => $finished]);
             });
         }
 
         return $run->fresh();
+    }
+
+    /**
+     * Connector and request-limit messages are bounded and credential-free by contract, so they are kept for operators.
+     * Any other exception may carry provider bodies, SQL or paths: only its class name (error_code) is stored.
+     */
+    public static function errorDetail(\Throwable $error): ?string
+    {
+        if (! $error instanceof ConnectorException && ! $error instanceof ProviderRequestLimit) {
+            return null;
+        }
+        $message = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $error->getMessage()));
+
+        return $message === '' ? null : mb_strimwidth($message, 0, 255, '…');
     }
 
     /**

@@ -2,12 +2,15 @@
 
 namespace Metribay\Core\Jobs;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Metribay\Core\Models\Source;
+use Metribay\Core\Models\SyncRun;
 use Metribay\Core\Models\Workspace;
 use Metribay\Core\Services\Collector;
 use Metribay\Core\Services\WorkspaceContext;
@@ -24,7 +27,13 @@ class CollectSource implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 21600;
 
-    public function __construct(public int $workspaceId, public int $sourceId, public bool $full = false) {}
+    /** When this job was first queued; retries keep the original payload, so failed runs since then are this job's. */
+    public int $queuedAt;
+
+    public function __construct(public int $workspaceId, public int $sourceId, public bool $full = false)
+    {
+        $this->queuedAt = now()->getTimestamp();
+    }
 
     public function retryUntil(): \DateTimeInterface
     {
@@ -62,9 +71,23 @@ class CollectSource implements ShouldBeUnique, ShouldQueue
                 return;
             }
             $run = $collector->run($source, $this->full);
-            if ($run->status === 'failed') {
-                throw new \RuntimeException('Collection failed; inspect source health for the safe error category.');
+            if ($run->status !== 'failed') {
+                return;
             }
+            if (in_array($run->error_code, ['ProviderRequestLimit', 'RequestLimited'], true)) {
+                // Retrying within minutes would spend more of the same budget; the next scheduled sync tries again.
+                Log::warning(CollectionAttemptFailed::REQUEST_LIMITED);
+
+                return;
+            }
+            // An attempt that will be retried is a warning; only the last one is an error, so a brief provider outage
+            // across several sources of one connection does not page anyone once it recovers on retry.
+            $since = CarbonImmutable::createFromTimestampUTC($this->queuedAt ?? now()->getTimestamp() - $this->uniqueFor);
+            $failures = SyncRun::query()->where('source_id', $source->id)->where('status', 'failed')->where('started_at', '>=', $since)->count();
+            if ($failures < $this->maxExceptions) {
+                throw new CollectionAttemptFailed;
+            }
+            throw new \RuntimeException('Collection failed; inspect source health for the safe error category.');
         });
     }
 }

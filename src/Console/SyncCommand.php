@@ -37,7 +37,7 @@ class SyncCommand extends Command
                             $failed++;
                         }
                     } else {
-                        dispatch($job);
+                        dispatch($job->delay($this->offset($workspace->id, $source->id)));
                     } $count++;
                 }
             });
@@ -45,5 +45,20 @@ class SyncCommand extends Command
         $this->info("Collection: {$count} source jobs, {$failed} inline failures.");
 
         return $failed ? self::FAILURE : self::SUCCESS;
+    }
+
+    /**
+     * A fixed per-source offset within the spread window: each source keeps its four-hour rhythm, while sources that
+     * share a connection or provider start minutes apart rather than in one burst at the top of the hour. A one-off
+     * sync of a single source starts at once.
+     */
+    private function offset(int $workspaceId, int $sourceId): int
+    {
+        $window = max(0, min(120, (int) config('metribay.collection.spread_minutes', 15))) * 60;
+        if ($window === 0 || $this->option('source')) {
+            return 0;
+        }
+
+        return crc32('metribay-collection:'.$workspaceId.':'.$sourceId) % $window;
     }
 }
