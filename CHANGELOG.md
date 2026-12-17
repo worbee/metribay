@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 2.3.1 — 2026-12-17
+
+- **Security updates.** The standalone host and Docker image move to Symfony 8.2.2 (fixes published 2026-12-16 in http-foundation, http-kernel, routing, mime, mailer, serializer and error-handler, including trusted forwarded-header parsing, HttpCache poisoning, access-control bypasses through optional or localized routes and SMTP header injection) and Guzzle 8.8.1 (a proxy header honoured from requests on CLI servers). No migration, configuration or new string.
+
 ## 2.3.0 — 2026-12-17
 
 - **Failed collections keep their reason.** `sync_runs` and `sources` gain `error_detail`: the bounded, credential-free connector message behind a failure (for example "GitHub returned HTTP 502. Check access, configuration, and provider limits."), next to the error class in `error_code`. Other exceptions store only their class, as before. A success clears it. `Collector::errorDetail()` builds it. Migration `2026_12_17_000001_add_collection_error_detail`. The project settings hint is unchanged; no new string.
