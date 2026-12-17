@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 2.3.0 — 2026-12-17
+
 - **Failed collections keep their reason.** `sync_runs` and `sources` gain `error_detail`: the bounded, credential-free connector message behind a failure (for example "GitHub returned HTTP 502. Check access, configuration, and provider limits."), next to the error class in `error_code`. Other exceptions store only their class, as before. A success clears it. `Collector::errorDetail()` builds it. Migration `2026_12_17_000001_add_collection_error_detail`. The project settings hint is unchanged; no new string.
 - **Retried attempts are warnings.** A failed collection attempt that the queue will retry is reported at WARNING as `Metribay\Core\Jobs\CollectionAttemptFailed` ("Collection attempt failed; it will be retried."). Only the job's last attempt (the fourth failure since it was queued) is still reported at ERROR with the old message, so a short provider outage that recovers on retry no longer produces error logs. A request-limit failure (`ProviderRequestLimit`, `RequestLimited`) is not retried within minutes: it logs one warning and the next scheduled sync tries again. Hosts that filter log messages should allow both new phrases.
 - **GitHub rate limits are named.** GitHub answers of 429, 403 with an exhausted budget or `Retry-After`, and GraphQL `RATE_LIMITED` errors now fail as `ProviderRequestLimit` ("request limit reached; scheduled imports will retry") instead of a generic HTTP or GraphQL error. Other GraphQL errors name up to three GitHub error types, for example "(SERVICE_UNAVAILABLE)".
