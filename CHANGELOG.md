@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 2.3.2 — 2026-12-21
+
+- **Security update.** The standalone host and Docker image move to Laravel Fortify 1.45.0, which fixes a low-severity login throttle bypass using characters the database collation ignores (GHSA-j2hx-42rj-gx4f). It brings laravel/passkeys 0.3.1 and patch releases of the WebAuthn libraries; passkeys registered earlier keep working. laravel/passkeys 0.3.1 now turns a failed registration check into a refused passkey itself, so Core's own `StorePasskey` override is removed and the constraint is raised to `^0.3.1`. The Fortify constraint is unchanged, so hosts should update `laravel/fortify` in their own lock. No migration, configuration or new string.
+
 ## 2.3.1 — 2026-12-17
 
 - **Security updates.** The standalone host and Docker image move to Symfony 8.2.2 (fixes published 2026-12-16 in http-foundation, http-kernel, routing, mime, mailer, serializer and error-handler, including trusted forwarded-header parsing, HttpCache poisoning, access-control bypasses through optional or localized routes and SMTP header injection) and Guzzle 8.8.1 (a proxy header honoured from requests on CLI servers). No migration, configuration or new string.
