@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Metribay\Core\Connectors;
 
 use Carbon\CarbonImmutable;
+use Metribay\Core\Models\Source;
 
 /** Bounded, read-only discovery through the same pinned transport as collection. */
 class ResourceDiscovery extends AbstractConnector
@@ -18,6 +19,12 @@ class ResourceDiscovery extends AbstractConnector
             $id = (new PaddleConnector($this->http))->accountId($credentials);
 
             return [['id' => $id, 'name' => __('Whole Paddle account'), 'domain' => '', 'timezone' => 'UTC']];
+        }
+        if ($kind === 'stripe') {
+            $known = Source::query()->where('kind', 'stripe')->get()->map(fn (Source $source): string => (string) ($source->config['stripe_account'] ?? ''))->filter()->values()->all();
+
+            return array_map(fn (array $account): array => ['id' => $account['id'], 'name' => $account['currency'], 'domain' => $account['revenue'] ? __('Net revenue, MRR and subscribers in :currency', ['currency' => $account['currency']])
+                : __('MRR and subscribers in :currency. Payments are converted before they reach the Stripe balance.', ['currency' => $account['currency']]), 'timezone' => 'UTC'], (new StripeConnector($this->http))->accounts($credentials, $known));
         }
         if ($kind === 'umami') {
             return (new UmamiResourceDiscovery($this->http))->discover($credentials);

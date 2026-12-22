@@ -26,6 +26,6 @@ Orders are read with `filter[id_shop]`, `filter[valid]=[1]`, `filter[date_add]=[
 
 ## Access
 
-PrestaShop is a revenue provider (`ProviderCatalog::REVENUE_PROVIDERS`), like Paddle: only people who can manage workspace access add, change or import it, adding one requires confirming that project viewers see the figures and exports include them, and the generic data source form refuses it.
+PrestaShop is a revenue provider (`ProviderCatalog::REVENUE_PROVIDERS`), like Paddle and Stripe: only people who can manage workspace access add, change or import it, adding one requires confirming that project viewers see the figures and exports include them, and the generic data source form refuses it.
 
 See the [PrestaShop Webservice documentation](https://devdocs.prestashop-project.org/9/webservice/).

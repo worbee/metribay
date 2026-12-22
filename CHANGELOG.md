@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Stripe data source.** A workspace owner can connect a Stripe account with a restricted key (Balance: Read and Subscriptions: Read) and follow daily **net revenue**, **monthly recurring revenue** and **paying subscribers**. Each currency is its own data source and nothing is converted. Net revenue is after processing fees and includes tax, before refunds and disputes; it goes back over the chosen history. Stripe only shows current subscriptions, so MRR and subscribers start on the day the source is added. Totals are calculated in memory: customer IDs and subscription records are never stored. Keys that can read customers, charges, payment intents or invoices are refused, at setup and on every collection. **Stripe net revenue** can be a project index column or card metric, and monthly reports include the three metrics. New `StripeConnector` and [docs/STRIPE.md](docs/STRIPE.md). No migration. New strings in every interface language.
+- The Paddle note under **Revenue** now shows only when the project has a Paddle source.
+
 ## 2.3.2 — 2026-12-21
 
 - **Security update.** The standalone host and Docker image move to Laravel Fortify 1.45.0, which fixes a low-severity login throttle bypass using characters the database collation ignores (GHSA-j2hx-42rj-gx4f). It brings laravel/passkeys 0.3.1 and patch releases of the WebAuthn libraries; passkeys registered earlier keep working. laravel/passkeys 0.3.1 now turns a failed registration check into a refused passkey itself, so Core's own `StorePasskey` override is removed and the constraint is raised to `^0.3.1`. The Fortify constraint is unchanged, so hosts should update `laravel/fortify` in their own lock. No migration, configuration or new string.

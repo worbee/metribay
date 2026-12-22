@@ -56,7 +56,7 @@ class PrestaShopSourceTest extends TestCase
         });
 
         $setup = '/w/studio/sources/setup';
-        $this->actingAs($owner)->get('/w/studio/sources/new?project='.$project->id)->assertOk()->assertSeeInOrder(['Revenue', 'Paddle Billing', 'PrestaShop']);
+        $this->actingAs($owner)->get('/w/studio/sources/new?project='.$project->id)->assertOk()->assertSeeInOrder(['Revenue', 'Paddle Billing', 'Stripe', 'PrestaShop']);
         $this->post($setup, ['action' => 'provider', 'kind' => 'prestashop'])->assertSessionHasNoErrors();
         $this->get('/w/studio/sources/new')->assertOk()->assertSee('Shop URL')->assertSee('Webservice key')->assertSee('orders, currencies and shops');
         $this->post($setup, ['action' => 'account', 'values' => ['base_url' => 'https://shop.example.com', 'api_key' => 'too-short']])->assertSessionHasErrors('values.api_key');

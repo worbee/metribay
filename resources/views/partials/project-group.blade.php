@@ -1,5 +1,5 @@
 @php
-    $providerNames = $providerNames ?? ['ga4'=>'Google Analytics','gsc'=>'Google Search Console','bing'=>'Bing Webmaster','umami'=>'Umami Analytics','plausible'=>'Plausible','matomo'=>'Matomo','github'=>'GitHub','github_releases'=>'GitHub releases','feed'=>'RSS / Atom','sitemap'=>'Sitemap','azure_devops'=>'Azure DevOps','wporg'=>'WordPress.org','uptimerobot'=>'UptimeRobot','pagespeed'=>'PageSpeed Insights','paddle'=>'Paddle Billing','bluesky'=>'Bluesky','mastodon'=>'Mastodon','posthog'=>'PostHog','prestashop'=>'PrestaShop'];
+    $providerNames = $providerNames ?? ['ga4'=>'Google Analytics','gsc'=>'Google Search Console','bing'=>'Bing Webmaster','umami'=>'Umami Analytics','plausible'=>'Plausible','matomo'=>'Matomo','github'=>'GitHub','github_releases'=>'GitHub releases','feed'=>'RSS / Atom','sitemap'=>'Sitemap','azure_devops'=>'Azure DevOps','wporg'=>'WordPress.org','uptimerobot'=>'UptimeRobot','pagespeed'=>'PageSpeed Insights','paddle'=>'Paddle Billing','stripe'=>'Stripe','bluesky'=>'Bluesky','mastodon'=>'Mastodon','posthog'=>'PostHog','prestashop'=>'PrestaShop'];
     $groupId = 'group-'.$group['key'];
     $bodyId = $groupId.'-body';
     $multiple = count($group['sources']) > 1;
@@ -34,7 +34,8 @@
             @if($group['lines'])@include('metribay::partials/metric-lines', ['items' => $group['lines'], 'kind' => 'empty', 'inline' => true])@endif
             @if($zeros)@include('metribay::partials/metric-lines', ['items' => $zeros, 'kind' => 'zero', 'inline' => true])@endif
             @endif
-            @if($group['key'] === 'revenue' && !$compact)<p class="field-hint">{{ __('Whole Paddle account. Net revenue is after tax and fees, before refunds and chargebacks.') }}</p>@endif
+            @if($group['key'] === 'revenue' && !$compact && collect($group['sources'])->contains('kind', 'stripe'))<p class="field-hint">{{ __('Stripe: net revenue is after processing fees and includes tax, before refunds and disputes. MRR and subscribers start on the day you connected the account.') }}</p>@endif
+            @if($group['key'] === 'revenue' && !$compact && collect($group['sources'])->contains('kind', 'paddle'))<p class="field-hint">{{ __('Whole Paddle account. Net revenue is after tax and fees, before refunds and chargebacks.') }}</p>@endif
         </div>
     </header>
     @foreach($group['sources'] as $source)@include('metribay::partials/source-notice', ['source' => $source, 'providerName' => $providerNames[$source['kind']] ?? $source['kind']])@endforeach

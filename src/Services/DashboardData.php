@@ -16,7 +16,7 @@ use Metribay\Core\Models\Source;
 class DashboardData
 {
     /** Overview columns in display order, matched by metric capability rather than provider. */
-    public const CATEGORIES = ['traffic' => 'visits', 'followers' => 'followers', 'search' => 'clicks', 'development' => 'commits', 'issues' => 'open_issues', 'downloads' => 'downloads', 'release_downloads' => 'release_downloads', 'content' => 'published_items', 'new_urls' => 'new_urls', 'published_urls' => 'published_urls', 'uptime' => 'uptime_24h', 'speed' => 'lab_score', 'revenue' => 'paddle_revenue', 'store_revenue' => 'store_revenue'];
+    public const CATEGORIES = ['traffic' => 'visits', 'followers' => 'followers', 'search' => 'clicks', 'development' => 'commits', 'issues' => 'open_issues', 'downloads' => 'downloads', 'release_downloads' => 'release_downloads', 'content' => 'published_items', 'new_urls' => 'new_urls', 'published_urls' => 'published_urls', 'uptime' => 'uptime_24h', 'speed' => 'lab_score', 'revenue' => 'paddle_revenue', 'stripe_revenue' => 'stripe_revenue', 'store_revenue' => 'store_revenue'];
 
     /** Most points an overview sparkline keeps: it is 56 pixels wide, so more would not show. */
     public const SPARKLINE_POINTS = 60;

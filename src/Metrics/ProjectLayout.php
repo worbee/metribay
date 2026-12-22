@@ -15,7 +15,7 @@ final class ProjectLayout
 {
     /** Groups in overview column order; metrics lead first. */
     public const GROUPS = [
-        'revenue' => ['paddle_revenue', 'paddle_mrr', 'paddle_active_subscribers', 'store_revenue', 'store_orders'],
+        'revenue' => ['paddle_revenue', 'paddle_mrr', 'paddle_active_subscribers', 'stripe_revenue', 'stripe_mrr', 'stripe_active_subscribers', 'store_revenue', 'store_orders'],
         'audience' => ['visits', 'visitors', 'pageviews', 'bounce_rate', 'avg_visit_duration'],
         'conversions' => ['conversions'],
         'product' => ['active_users', 'key_events'],
@@ -36,8 +36,8 @@ final class ProjectLayout
     /** A rise of these is bad. */
     public const LOWER_IS_BETTER = ['bounce_rate', 'open_issues', 'pipeline_runs_failed', 'response_time_24h', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'];
 
-    /** Metrics not every source can report (no goals, no engagement data): without data in the period they are left out, not listed as empty. */
-    public const OPTIONAL = ['bounce_rate', 'avg_visit_duration', 'conversions'];
+    /** Metrics not every source can report (no goals, no engagement data, a Stripe currency without payments or subscriptions): without data in the period they are left out, not listed as empty. */
+    public const OPTIONAL = ['bounce_rate', 'avg_visit_duration', 'conversions', 'stripe_revenue', 'stripe_mrr', 'stripe_active_subscribers'];
 
     /** Breakdown blocks (AudienceBreakdowns::BLOCKS) shown at the end of a group. */
     public const GROUP_BLOCKS = ['audience' => ['acquisition', 'locations'], 'conversions' => ['goals']];

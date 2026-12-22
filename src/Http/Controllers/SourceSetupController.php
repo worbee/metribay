@@ -20,6 +20,7 @@ use Metribay\Core\Connectors\DiscoveryException;
 use Metribay\Core\Connectors\GitHubRepositoryUnavailable;
 use Metribay\Core\Connectors\PostHogClient;
 use Metribay\Core\Connectors\ProviderRequestLimit;
+use Metribay\Core\Connectors\RequestLimited;
 use Metribay\Core\Connectors\ResourceDiscovery;
 use Metribay\Core\Connectors\SafeHttpClient;
 use Metribay\Core\Contracts\ConnectionCredentials;
@@ -301,11 +302,11 @@ class SourceSetupController
                     unset($draft['discovery_error']);
                 } catch (DiscoveryException $exception) {
                     $draft['discovery_error'] = $exception->getMessage();
-                } catch (ProviderRequestLimit $exception) {
+                } catch (ProviderRequestLimit|RequestLimited $exception) {
                     $draft['discovery_error'] = $exception->getMessage();
                 } catch (\Throwable) {
-                    $draft['discovery_error'] = $kind === 'paddle' ? __('Use a valid Paddle API key with only Metrics (Read).')
-                        : __('Use manual entry below, or ask an owner to list resources and check account access.');
+                    $draft['discovery_error'] = self::revenueKeyHint($kind)
+                        ?? __('Use manual entry below, or ask an owner to list resources and check account access.');
                 }
             } elseif ($action === 'skip') {
                 abort_unless(ProviderCatalog::connectionOptional($kind), 422);
@@ -327,11 +328,11 @@ class SourceSetupController
                     unset($draft['discovery_error']);
                 } catch (DiscoveryException $exception) {
                     throw ValidationException::withMessages(['resource' => $exception->getMessage()]);
-                } catch (ProviderRequestLimit $exception) {
+                } catch (ProviderRequestLimit|RequestLimited $exception) {
                     throw ValidationException::withMessages(['resource' => $exception->getMessage()]);
                 } catch (\Throwable) {
-                    throw ValidationException::withMessages(['resource' => $kind === 'paddle' ? __('Use a valid Paddle API key with only Metrics (Read).')
-                        : __('Unable to list resources. Check account access, retry, or use manual entry below.')]);
+                    throw ValidationException::withMessages(['resource' => self::revenueKeyHint($kind)
+                        ?? __('Unable to list resources. Check account access, retry, or use manual entry below.')]);
                 }
             } elseif ($action === 'resource') {
                 $request->validate(['resource' => ['required', 'integer', 'min:0']]);
@@ -378,7 +379,7 @@ class SourceSetupController
                 $draft['resource'] = ['id' => $config['url'], 'name' => $config['url'], 'domain' => '', 'timezone' => 'UTC', 'strategy' => $config['strategy']];
                 $draft['step'] = 'confirm';
             } elseif ($action === 'manual') {
-                abort_if(in_array($kind, ['pagespeed', 'paddle'], true), 422);
+                abort_if(in_array($kind, ['pagespeed', 'paddle', 'stripe'], true), 422);
                 $values = $request->validate(['resource_id' => ['required', 'string', 'max:500'], 'timezone' => ['required', 'timezone']]);
                 if (in_array($kind, ['feed', 'sitemap'], true)) {
                     try {
@@ -571,5 +572,15 @@ class SourceSetupController
     {
         return $kind === 'azure_devops' ? __('Azure DevOps could not list environments. Check the connected account, then try again.')
             : __('GitHub could not list deployments. Check the connected account, then try again.');
+    }
+
+    /** Billing keys have no manual entry, so a failed listing always points back to the key. */
+    private static function revenueKeyHint(string $kind): ?string
+    {
+        return match ($kind) {
+            'paddle' => __('Use a valid Paddle API key with only Metrics (Read).'),
+            'stripe' => __('Use a restricted Stripe key with only Balance (Read) and Subscriptions (Read).'),
+            default => null,
+        };
     }
 }

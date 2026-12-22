@@ -27,6 +27,7 @@
     'bluesky' => __('Followers of a Bluesky account'),
     'mastodon' => __('Followers of a Mastodon account'),
     'paddle' => __('Revenue, MRR and paying subscribers'),
+    'stripe' => __('Revenue, MRR and paying subscribers'),
     'prestashop' => __('Orders and revenue of a PrestaShop shop'),
 ])
 <h2>{{ __('Where is the data?') }}</h2>

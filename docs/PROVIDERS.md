@@ -71,6 +71,8 @@ The connected account is the app host and a personal API key (`phx_…`). A proj
 
 ## PrestaShop
 
+**Stripe** (`stripe`) records net revenue, MRR and paying subscribers of one Stripe account in one currency, through a restricted key with only Balance (Read) and Subscriptions (Read). It is a revenue provider like Paddle. Totals are added up in memory and customer records are never stored. Details: [STRIPE.md](STRIPE.md).
+
 **PrestaShop** (`prestashop`) records valid orders and their revenue without tax per day in the shop's default currency and timezone, through the read-only Webservice. The key needs View on `orders`, `currencies` and `shops` only. Listed shops carry no timezone, so it is entered on the confirm step. Like Paddle it is a revenue provider: only people who manage workspace access add it, and sharing is confirmed. Details: [PRESTASHOP.md](PRESTASHOP.md).
 
 ## Followers

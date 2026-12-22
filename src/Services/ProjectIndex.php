@@ -24,7 +24,7 @@ final class ProjectIndex
     public const MAX_COLUMNS = 6;
 
     /** Overview columns and their labels (translation keys). */
-    public const LABELS = ['traffic' => 'Visits', 'followers' => 'Followers', 'search' => 'Search clicks', 'development' => 'Commits · PRs', 'issues' => 'Open issues', 'downloads' => 'Downloads', 'release_downloads' => 'Release downloads', 'content' => 'Items published', 'new_urls' => 'New URLs detected', 'published_urls' => 'Published URLs', 'uptime' => 'Uptime · 24h', 'speed' => 'Page speed · lowest', 'revenue' => 'Paddle net revenue', 'store_revenue' => 'Store revenue'];
+    public const LABELS = ['traffic' => 'Visits', 'followers' => 'Followers', 'search' => 'Search clicks', 'development' => 'Commits · PRs', 'issues' => 'Open issues', 'downloads' => 'Downloads', 'release_downloads' => 'Release downloads', 'content' => 'Items published', 'new_urls' => 'New URLs detected', 'published_urls' => 'Published URLs', 'uptime' => 'Uptime · 24h', 'speed' => 'Page speed · lowest', 'revenue' => 'Paddle net revenue', 'stripe_revenue' => 'Stripe net revenue', 'store_revenue' => 'Store revenue'];
 
     /**
      * Translated labels, keyed by column.

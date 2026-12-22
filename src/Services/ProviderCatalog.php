@@ -14,7 +14,9 @@ use Metribay\Core\Connectors\PostHogClient;
 use Metribay\Core\Connectors\PostHogConnector;
 use Metribay\Core\Connectors\PrestaShopClient;
 use Metribay\Core\Connectors\ProviderRequestLimit;
+use Metribay\Core\Connectors\RequestLimited;
 use Metribay\Core\Connectors\SocialAccount;
+use Metribay\Core\Connectors\StripeConnector;
 use Metribay\Core\Contracts\PageSpeedCredentials;
 use Metribay\Core\Metrics\MetricRegistry;
 use Metribay\Core\Support\Docs;
@@ -40,6 +42,7 @@ class ProviderCatalog
             'sitemap' => ['Sitemap', [], [], ['url', 'days', 'convert_to_events'], 'UTC'],
             'uptimerobot' => ['UptimeRobot', ['api_key'], ['api_key'], ['monitor_id'], 'UTC'],
             'paddle' => ['Paddle Billing', ['api_key'], ['api_key'], ['paddle_account', 'days'], 'UTC'],
+            'stripe' => ['Stripe', ['api_key'], ['api_key'], ['stripe_account', 'days'], 'UTC'],
             'prestashop' => ['PrestaShop', ['base_url', 'api_key'], ['api_key'], ['shop_id', 'days'], 'UTC'],
             'azure_devops' => ['Azure DevOps', ['organization', 'token'], ['token'], ['repository', 'days', 'environments'], 'UTC'],
             'bluesky' => ['Bluesky', [], [], ['account'], 'UTC'],
@@ -67,7 +70,7 @@ class ProviderCatalog
             throw ValidationException::withMessages(['config' => __('Unsupported data source setting.')]);
         }
         Validator::make(['timezone' => $timezone], ['timezone' => ['required', 'timezone']])->validate();
-        if (in_array($kind, ['umami', 'bing', 'github', 'github_releases', 'feed', 'sitemap', 'uptimerobot', 'pagespeed', 'azure_devops', 'paddle', 'bluesky', 'mastodon'], true) && ! in_array($timezone, ['UTC', 'Etc/UTC', 'Etc/GMT', 'GMT'], true)) {
+        if (in_array($kind, ['umami', 'bing', 'github', 'github_releases', 'feed', 'sitemap', 'uptimerobot', 'pagespeed', 'azure_devops', 'paddle', 'stripe', 'bluesky', 'mastodon'], true) && ! in_array($timezone, ['UTC', 'Etc/UTC', 'Etc/GMT', 'GMT'], true)) {
             throw ValidationException::withMessages(['reporting_timezone' => __('This provider reports calendar dates in UTC.')]);
         }
         if ($kind === 'gsc' && $timezone !== 'America/Los_Angeles') {
@@ -91,6 +94,7 @@ class ProviderCatalog
             'azure_devops' => ['repository' => ['required', 'string', 'max:129', 'regex:~^[^/\\\\\x00-\x1F\x7F]{1,64}/[^/\\\\\x00-\x1F\x7F]{1,64}$~uD'],
                 'environments' => ['sometimes', 'array', 'list', 'max:'.self::MAX_ENVIRONMENTS], 'environments.*' => ['required', 'string', 'max:255', 'regex:/^[^\x00-\x1F\x7F,]+$/u']],
             'paddle' => ['paddle_account' => ['required', 'regex:'.PaddleConnector::ACCOUNT_PATTERN]],
+            'stripe' => ['stripe_account' => ['required', 'string', 'regex:'.StripeConnector::ACCOUNT_PATTERN]],
             'prestashop' => ['shop_id' => ['required', 'regex:/^[1-9][0-9]{0,9}$/']],
             'pagespeed' => ['url' => ['required', 'string', 'max:500'], 'strategy' => ['required', 'in:mobile,desktop']],
             'bluesky', 'mastodon' => ['account' => ['required', 'string', 'max:320']],
@@ -197,7 +201,7 @@ class ProviderCatalog
             }
         }
         $required = match ($kind) {
-            'umami' => ['base_url', 'username', 'password'],'plausible','posthog' => ['base_url', 'api_key'],'matomo' => ['base_url', 'token_auth'],'azure_devops' => ['organization', 'token'],'bing','uptimerobot','pagespeed','paddle' => ['api_key'],'prestashop' => ['base_url', 'api_key'],'github' => isset($values['token']) ? ['token'] : ['client_id', 'installation_id', 'private_key'],'github_releases' => ['token'],'gsc','ga4' => isset($values['service_account']) ? ['service_account'] : ['client_id', 'client_secret', 'refresh_token'],default => throw ValidationException::withMessages(['kind' => __('Choose a supported provider.')])
+            'umami' => ['base_url', 'username', 'password'],'plausible','posthog' => ['base_url', 'api_key'],'matomo' => ['base_url', 'token_auth'],'azure_devops' => ['organization', 'token'],'bing','uptimerobot','pagespeed','paddle','stripe' => ['api_key'],'prestashop' => ['base_url', 'api_key'],'github' => isset($values['token']) ? ['token'] : ['client_id', 'installation_id', 'private_key'],'github_releases' => ['token'],'gsc','ga4' => isset($values['service_account']) ? ['service_account'] : ['client_id', 'client_secret', 'refresh_token'],default => throw ValidationException::withMessages(['kind' => __('Choose a supported provider.')])
         };
         foreach ($required as $key) {
             if (empty($values[$key])) {
@@ -223,6 +227,16 @@ class ProviderCatalog
                 throw ValidationException::withMessages(['values.api_key' => $exception->getMessage()]);
             } catch (ConnectorException) {
                 throw ValidationException::withMessages(['values.api_key' => __('Use a valid Paddle API key with only Metrics (Read).')]);
+            }
+        }
+        if ($kind === 'stripe') {
+            $values['api_key'] = trim($values['api_key']);
+            try {
+                app(StripeConnector::class)->verifyKey($values);
+            } catch (ProviderRequestLimit|RequestLimited $exception) {
+                throw ValidationException::withMessages(['values.api_key' => $exception->getMessage()]);
+            } catch (ConnectorException) {
+                throw ValidationException::withMessages(['values.api_key' => __('Use a restricted Stripe key with only Balance (Read) and Subscriptions (Read).')]);
             }
         }
         if ($kind === 'pagespeed') {
@@ -371,7 +385,7 @@ class ProviderCatalog
         'content' => ['sitemap', 'feed'],
         'code' => ['github', 'github_releases', 'azure_devops', 'wporg'],
         'social' => ['bluesky', 'mastodon'],
-        'revenue' => ['paddle', 'prestashop'],
+        'revenue' => ['paddle', 'stripe', 'prestashop'],
     ];
 
     /** Setup guide paths under {marketing_url}/{locale}/docs/integrations/. */
@@ -379,7 +393,7 @@ class ProviderCatalog
         'umami' => 'umami', 'plausible' => 'plausible', 'matomo' => 'matomo', 'posthog' => 'posthog',
         'ga4' => 'google-analytics', 'gsc' => 'search-console', 'bing' => 'bing', 'pagespeed' => 'pagespeed',
         'wporg' => 'wordpress', 'github' => 'github', 'github_releases' => 'github-releases', 'feed' => 'rss-atom',
-        'sitemap' => 'sitemap', 'uptimerobot' => 'uptimerobot', 'paddle' => 'paddle', 'prestashop' => 'prestashop', 'azure_devops' => 'azure-devops',
+        'sitemap' => 'sitemap', 'uptimerobot' => 'uptimerobot', 'paddle' => 'paddle', 'stripe' => 'stripe', 'prestashop' => 'prestashop', 'azure_devops' => 'azure-devops',
         'bluesky' => 'bluesky', 'mastodon' => 'mastodon',
     ];
 
@@ -563,7 +577,7 @@ class ProviderCatalog
      * Providers of financial metrics. Only people who manage workspace access add, change or import them, and adding one
      * confirms that its figures are shared with project viewers and workspace exports.
      */
-    public const REVENUE_PROVIDERS = ['paddle', 'prestashop'];
+    public const REVENUE_PROVIDERS = ['paddle', 'stripe', 'prestashop'];
 
     public static function revenue(string $kind): bool
     {
@@ -617,6 +631,7 @@ class ProviderCatalog
 
         return match ($kind) {
             'paddle' => ['paddle_revenue', 'paddle_mrr', 'paddle_active_subscribers'],
+            'stripe' => ['stripe_revenue', 'stripe_mrr', 'stripe_active_subscribers'],
             'prestashop' => ['store_revenue', 'store_orders'],
             'umami' => [...self::WEBSITE_METRICS, ...self::ENGAGEMENT_METRICS],
             'plausible','matomo','ga4' => [...self::WEBSITE_METRICS, ...self::ENGAGEMENT_METRICS, 'conversions'],'gsc' => ['impressions', 'clicks'],'bing' => ['impressions', 'clicks', 'indexed_pages'],'wporg' => ['downloads'],'feed' => ['published_items'],'sitemap' => ['new_urls', 'published_urls'],'github' => ['commits', 'prs_merged', 'loc_changed', 'open_issues'],'github_releases' => ['release_downloads'],'bluesky','mastodon' => ['followers'],'uptimerobot' => ['monitor_status', 'uptime_24h', 'response_time_24h'],'azure_devops' => ['commits', 'prs_merged', 'pipeline_runs_succeeded', 'pipeline_runs_failed', 'open_issues'],'pagespeed' => ['lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'],default => []

@@ -24,19 +24,19 @@ final class MonthlyReportRules
 
     /** Outcomes first, then audience. Any other metric needs a larger move to lead. */
     public const TIERS = [
-        1 => ['paddle_revenue', 'store_revenue', 'paddle_mrr', 'paddle_active_subscribers', 'store_orders', 'conversions', 'key_events'],
+        1 => ['paddle_revenue', 'stripe_revenue', 'store_revenue', 'paddle_mrr', 'stripe_mrr', 'paddle_active_subscribers', 'stripe_active_subscribers', 'store_orders', 'conversions', 'key_events'],
         2 => ['visitors', 'visits', 'active_users', 'clicks', 'downloads', 'release_downloads', 'followers'],
     ];
 
     /** Metrics that tell the same story: the second sentence never repeats the headline's family. */
     private const FAMILIES = [
-        'revenue' => ['paddle_revenue', 'paddle_mrr', 'paddle_active_subscribers', 'store_revenue', 'store_orders'],
+        'revenue' => ['paddle_revenue', 'paddle_mrr', 'paddle_active_subscribers', 'stripe_revenue', 'stripe_mrr', 'stripe_active_subscribers', 'store_revenue', 'store_orders'],
         'audience' => ['visitors', 'visits', 'pageviews', 'active_users'],
         'search' => ['clicks', 'impressions'],
     ];
 
     /** Figures at the top of the page, in this order. */
-    public const KPI_KEYS = ['paddle_revenue', 'store_revenue', 'paddle_mrr', 'store_orders', 'conversions', 'key_events', 'visitors', 'visits', 'active_users', 'clicks', 'downloads', 'followers', 'commits', 'published_items'];
+    public const KPI_KEYS = ['paddle_revenue', 'stripe_revenue', 'store_revenue', 'paddle_mrr', 'stripe_mrr', 'store_orders', 'conversions', 'key_events', 'visitors', 'visits', 'active_users', 'clicks', 'downloads', 'followers', 'commits', 'published_items'];
 
     /** Rates, rolling 28-day field data, uptime and counts that describe work rather than results never lead a summary. */
     private const NEVER_LEAD = ['bounce_rate', 'avg_visit_duration', 'uptime_24h', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls',
@@ -404,7 +404,7 @@ final class MonthlyReportRules
         $figure = $mover['figure'];
         $change = abs($mover['change']);
         $floor = match (true) {
-            $figure['unit'] === 'currency', in_array($figure['key'], ['paddle_mrr', 'paddle_active_subscribers'], true) => 0.05,
+            $figure['unit'] === 'currency', in_array($figure['key'], ['paddle_mrr', 'paddle_active_subscribers', 'stripe_mrr', 'stripe_active_subscribers'], true) => 0.05,
             $mover['tier'] <= 2 => 0.10,
             default => 0.25,
         };

@@ -37,6 +37,30 @@ final class SampleSources
     }
 
     /**
+     * Yearly plugin licences sold through Stripe: payments go back over the whole history, while MRR and subscribers start
+     * on the day the account was connected, because Stripe only shows current subscriptions.
+     */
+    public function stripe(int $connected): SampleSource
+    {
+        $today = $this->today('UTC');
+        $noise = $this->noise->fork('stripe');
+        $context = ['context' => ['currency' => 'USD']];
+        $daily = [];
+        for ($ago = $this->first(null); $ago >= 0; $ago--) {
+            $date = $today->subDays($ago);
+            $subscribers = max(1, (int) round(412 - $ago / 2.6 + ($ago < 141 ? 18 : 0)));
+            $payments = $noise->poisson($subscribers / 365 * 1.35 * ($ago === 0 ? $this->elapsed('UTC') : 1.0));
+            $daily[] = $this->row('stripe_revenue', $date, round($payments * 76.35, 2), $ago === 0) + $context;
+            if ($ago <= $connected) {
+                $daily[] = $this->row('stripe_mrr', $date, round($subscribers * 79 / 12, 2), false) + $context;
+                $daily[] = $this->row('stripe_active_subscribers', $date, $subscribers, false);
+            }
+        }
+
+        return $this->source('stripe', 'Quillform Pro licences', ['stripe_account' => 'txn_sample:USD', 'days' => 180], 'UTC', [new CollectionResult(daily: $daily)], 40);
+    }
+
+    /**
      * A small PrestaShop print shop: valid orders and their revenue without tax in the shop's timezone, including today
      * so far. Order values vary around $average.
      *
