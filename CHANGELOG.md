@@ -6,6 +6,7 @@
 
 - **Stripe data source.** A workspace owner can connect a Stripe account with a restricted key (Balance: Read and Subscriptions: Read) and follow daily **net revenue**, **monthly recurring revenue** and **paying subscribers**. Each currency is its own data source and nothing is converted. Net revenue is after processing fees and includes tax, before refunds and disputes; it goes back over the chosen history. Stripe only shows current subscriptions, so MRR and subscribers start on the day the source is added. Totals are calculated in memory: customer IDs and subscription records are never stored. Keys that can read customers, charges, payment intents or invoices are refused, at setup and on every collection. **Stripe net revenue** can be a project index column or card metric, and monthly reports include the three metrics. New `StripeConnector` and [docs/STRIPE.md](docs/STRIPE.md). No migration. New strings in every interface language.
 - The Paddle note under **Revenue** now shows only when the project has a Paddle source.
+- **Security update.** The standalone host and Docker image move to league/commonmark 2.11.1 (GHSA-3jp3-hwvj-8g9p, medium: crafted Markdown tables could use up the memory limit).
 
 ## 2.3.2 — 2026-12-21
 
