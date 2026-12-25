@@ -107,6 +107,31 @@ class OverviewTest extends TestCase
         $this->assertCount(30, $website['metrics'][0]['values']);
     }
 
+    public function test_data_sources_keep_the_order_they_were_added_in_after_a_sync(): void
+    {
+        $this->fixtures();
+        $this->scoped(function () {
+            $project = Project::where('name', 'Busy')->sole();
+            $labels = ['Website', 'Application', 'Google', 'Bing', 'Repository', 'Production', 'Staging'];
+            // Every sync updates its source, and PostgreSQL then returns that row last unless the query has an order.
+            foreach (['Website', 'Bing', 'Google'] as $label) {
+                $project->sources()->where('label', $label)->sole()->update(['last_success_at' => CarbonImmutable::now('UTC')->addMinute()]);
+            }
+            $this->assertSame($labels, $project->sources()->pluck('label')->all());
+            $this->assertSame($labels, Project::with('sources')->findOrFail($project->id)->sources->pluck('label')->all());
+            $this->assertSame($labels, array_column(app(DashboardData::class)->projects(7, $project->id)[0]['sources'], 'label'));
+        });
+    }
+
+    public function test_project_settings_still_list_data_sources_by_name(): void
+    {
+        $this->fixtures();
+        $project = $this->scoped(fn () => Project::where('name', 'Busy')->sole());
+        $response = $this->actingAs($this->owner)->get("/w/overview/projects/{$project->id}/settings")->assertOk();
+
+        $this->assertSame(['Application', 'Bing', 'Google', 'Production', 'Repository', 'Staging', 'Website'], $response->viewData('project')->sources->pluck('label')->all());
+    }
+
     public function test_long_range_sparklines_fit_the_cell_and_keep_gaps(): void
     {
         $this->scoped(function () {

@@ -19,10 +19,14 @@ class Project extends Model
         return ['version' => 'integer', 'archived' => 'boolean', 'display' => 'array', 'position' => 'integer'];
     }
 
-    /** @return HasMany<Source, $this> */
+    /**
+     * In the order they were added: without one, PostgreSQL can return them in a different order after any update.
+     *
+     * @return HasMany<Source, $this>
+     */
     public function sources(): HasMany
     {
-        return $this->hasMany(Source::class);
+        return $this->hasMany(Source::class)->orderBy('id');
     }
 
     /** @return HasMany<ProjectEvent, $this> */

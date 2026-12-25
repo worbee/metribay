@@ -87,7 +87,7 @@ final class MonthlySnapshot
         [$previousEvents] = $this->events($project, $previousStart, $previousStart->endOfMonth()->startOfDay());
         $sources = [];
         $shifts = [];
-        foreach ($project->sources()->orderBy('id')->get() as $source) {
+        foreach ($project->sources()->get() as $source) {
             [$sources[], $found] = $this->source($source, $start, $end, [...$events, ...$previousEvents]);
             foreach ($found as $index => $list) {
                 $shifts[$index] = [...($shifts[$index] ?? []), ...$list];

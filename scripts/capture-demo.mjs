@@ -19,7 +19,7 @@ const only = options.shots ? options.shots.split(',') : null;
 const email = 'demo@metribay.example';
 const password = 'sample-portfolio-only';
 
-// [file name, project name or null for the overview, path after the project URL, full page, buttons to press first]
+// [file name, project name or null for the overview, path after the project URL, full page, buttons to press first, section to cut out at full width]
 // Pressing Cards saves the layout on the sample owner, so the cards shots switch back to the table afterwards.
 const cards = '[wire\\:click="setLayout(\'cards\')"]';
 const table = '[wire\\:click="setLayout(\'table\')"]';
@@ -32,6 +32,7 @@ const shots = [
     ['project-customise-tallybird', 'Tallybird', '?days=30&view=metrics', false, [customise]],
     ['project-switchback', 'Switchback Journal', '?days=90', true, []],
     ['project-alder-and-finch', 'Alder & Finch', '?days=90', true, []],
+    ['revenue-tallybird', 'Tallybird', '?days=90', true, [], '#group-revenue'],
     ['events-tallybird', 'Tallybird', '/events', false, []],
 ].filter(([name]) => !only || only.includes(name));
 
@@ -54,7 +55,7 @@ try {
         for (const locale of locales) {
             setLocale.run(locale, email);
             await mkdir(`${out}/${locale}`, { recursive: true });
-            for (const [name, project, path, fullPage, presses] of shots) {
+            for (const [name, project, path, fullPage, presses, section] of shots) {
                 const url = project ? Object.entries(projects).find(([text]) => text.startsWith(project))?.[1] : overview;
                 if (!url) throw new Error(`Project link not found: ${project}`);
                 await page.goto(url + path, { waitUntil: 'networkidle' });
@@ -66,7 +67,10 @@ try {
                 await page.mouse.move(0, 0); // No hover highlight.
                 await page.waitForTimeout(400); // Charts draw after their data arrives.
                 const file = `${out}/${locale}/${name}-${theme}.png`;
-                await page.screenshot({ path: file, fullPage });
+                const box = section ? await page.locator(section).boundingBox() : null;
+                if (section && !box) throw new Error(`Section not found: ${section}`);
+                const clip = box ? { x: 0, y: Math.max(0, box.y - 24), width: 1440, height: box.height + 48 } : undefined;
+                await page.screenshot({ path: file, fullPage, clip });
                 console.log(file);
                 if (presses.includes(cards)) {
                     await page.goto(overview, { waitUntil: 'networkidle' });

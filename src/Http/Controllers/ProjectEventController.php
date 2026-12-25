@@ -56,7 +56,7 @@ class ProjectEventController
         $period = (string) $request->query('days', '30');
         $days = $period === 'all' ? null : (int) $period;
         abort_unless(in_array($days, EventTimeline::PERIODS, true), 422);
-        $sources = $project->sources()->orderBy('id')->get();
+        $sources = $project->sources()->get();
         $filters = $request->validate([
             'type' => ['nullable', Rule::in(array_keys(EventTimeline::TYPES))],
             'source' => ['nullable', Rule::in(['project', ...$sources->pluck('id')->map(fn ($id): string => (string) $id)])],

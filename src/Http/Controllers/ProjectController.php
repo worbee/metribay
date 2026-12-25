@@ -61,7 +61,7 @@ class ProjectController
     /** Project settings: details plus the project's data sources and the connected accounts they use. */
     public function edit(Request $request): View
     {
-        $project = Project::query()->with(['sources' => fn ($query) => $query->with('connection')->orderBy('label')])->whereKey($request->route('project'))->firstOrFail();
+        $project = Project::query()->with(['sources' => fn ($query) => $query->with('connection')->reorder('label')->orderBy('id')])->whereKey($request->route('project'))->firstOrFail();
 
         $hiddenCharts = HiddenChart::query()->with('source')->where('project_id', $project->id)->orderBy('id')->get();
         $layoutHidden = ProjectLayoutItem::query()->where('project_id', $project->id)->where('kind', 'chart')->where('hidden', true)->orderBy('id')->pluck('key')->all();

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 2.4.2 — 2026-12-25
+
+- **Data sources keep their order.** `Project::sources()` now returns sources in the order they were added. It had no order, so on PostgreSQL a project's sources could change places on its page after an import. No figures change. A host that sorts this relation itself must use `reorder()` instead of `orderBy()` or `latest()`, or its order only breaks ties. No migration or new string.
+- `scripts/capture-demo.mjs` can cut out one section of a page (`revenue-tallybird`), and the security audit workflow scans for secrets even when an advisory check fails.
+
 ## 2.4.1 — 2026-12-25
 
 - **Unfinished days are no longer marked low.** On the project index, a day whose numbers aren't final yet (usually today) can still be marked high, but not low, and it no longer counts towards the usual day. This covers cards, sparklines, the **Last :count days** column and the **All projects** row. An uptime fall today is still marked. `UnusualDays::mark()` takes an optional list of partial days. No migration or new string.
