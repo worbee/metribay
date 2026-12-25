@@ -41,7 +41,9 @@
             </div>
             @endif
         </div>
+        @if($item['findings'] || $item['findings_checked'] || $item['channels'] || $pages || $suggestion)
         <aside class="card-details" aria-label="{{ __('More about :name', ['name' => $item['name']]) }}">
+            @if($item['findings'] || $item['findings_checked'])
             <section><h3>{{ __('Recent findings') }}</h3>
             @if($item['findings'])
             <ul class="card-findings">
@@ -50,9 +52,10 @@
                 @endforeach
             </ul>
             @else
-            <p class="card-quiet">{{ trans_choice('{1} Nothing unusual yesterday.|[2,*] Nothing unusual in the last :count days.', $days, ['count' => $days]) }}</p>
+            <p class="card-quiet">{{ __('No significant changes in the data we checked.') }}</p>
             @endif
             </section>
+            @endif
             @if($item['channels'])
             @php $shared = collect($item['channels'])->filter(fn ($row) => $row['share'] !== null)->values(); @endphp
             <section><h3>{{ __('Where visits came from') }}</h3>
@@ -67,6 +70,7 @@
             @endif
             @if($suggestion)@include('metribay::partials/card-suggestion', ['projectId' => $item['id']])@endif
         </aside>
+        @endif
     </div>
     @else
     @if(!count($item['sources']) && !empty($item['managed']))

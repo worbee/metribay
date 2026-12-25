@@ -14,6 +14,12 @@ final readonly class ConnectorRegistry
         return ['umami', 'plausible', 'matomo', 'ga4', 'gsc', 'bing', 'wporg', 'github', 'github_releases', 'feed', 'sitemap', 'uptimerobot', 'pagespeed', 'azure_devops', 'paddle', 'stripe', 'bluesky', 'mastodon', 'posthog', 'prestashop'];
     }
 
+    /** A public feed or sitemap, whose address can be checked before the source is added. */
+    public function content(string $kind): ContentConnector
+    {
+        return $kind === 'sitemap' ? new SitemapConnector($this->http) : new FeedConnector($this->http);
+    }
+
     /** The GitHub connector, which also lists deployment environments. */
     public function github(): GitHubConnector
     {

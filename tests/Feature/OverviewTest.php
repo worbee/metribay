@@ -194,6 +194,37 @@ class OverviewTest extends TestCase
             ->assertSeeInOrder(['All projects', '>Busy<', '>Empty<', '>Quiet<'], false);
     }
 
+    public function test_a_card_only_reports_findings_it_could_check(): void
+    {
+        $this->scoped(fn () => $this->source(Project::create(['name' => 'Plugin', 'slug' => 'plugin']), 'wporg', 'Downloads', [['downloads', 1, 10.0]]));
+        $this->actingAs($this->owner)->get('/w/overview')->assertOk()->assertSee('Downloads')
+            ->assertDontSee('Recent findings')->assertDontSee('No significant changes');
+
+        $this->scoped(fn () => $this->source(Project::query()->sole(), 'uptimerobot', 'Production', [['monitor_status', 0, 2.0]]));
+        $this->get('/w/overview')->assertSee('Recent findings')->assertSee('No significant changes in the data we checked.');
+    }
+
+    public function test_the_first_import_is_marked_for_quick_refreshes_and_a_failure_does_not_promise_history(): void
+    {
+        $source = $this->scoped(function (): Source {
+            $source = $this->source(Project::create(['name' => 'Blog', 'slug' => 'blog']), 'feed', 'Posts', []);
+            $source->forceFill(['last_success_at' => null])->save();
+
+            return $source;
+        });
+        $project = '/w/overview/projects/'.$source->project_id;
+        $this->actingAs($this->owner)->get('/w/overview')->assertOk()->assertSee('data-import-pending', false);
+        $this->get($project)->assertSee('data-import-pending', false)->assertSee('Your first import is in progress.');
+
+        $this->scoped(fn () => $source->forceFill(['consecutive_failures' => 1, 'error_code' => 'ConnectorException'])->save());
+        $this->get('/w/overview')->assertDontSee('data-import-pending', false);
+        $this->get($project)->assertDontSee('data-import-pending', false)->assertSee('Check the data source settings.')
+            ->assertDontSee('its connected account')->assertDontSee('Existing history is shown below.');
+
+        $this->scoped(fn () => $source->forceFill(['last_success_at' => now()->subDay()])->save());
+        $this->get($project)->assertSee('Existing history is shown below.');
+    }
+
     public function test_open_issues_sum_latest_repository_counts_and_chart_only_complete_daily_snapshots(): void
     {
         $project = $this->scoped(function () {

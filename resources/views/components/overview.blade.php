@@ -1,4 +1,4 @@
-<div class="overview" data-hourly-refresh>
+<div class="overview" data-hourly-refresh @if(collect($projects)->flatMap(fn ($item) => $item['sources'] ?? [])->contains('status', 'pending')) data-import-pending @endif>
     @php
         $visibleProjects = collect($projects);
         $sourceList = $visibleProjects->flatMap(fn($item) => $item['sources'] ?? []);

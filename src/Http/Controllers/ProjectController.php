@@ -54,7 +54,7 @@ class ProjectController
         }
         $project = Project::create($values + ['slug' => $candidate]);
 
-        return redirect()->route('metribay.projects.show', ['workspace' => app(WorkspaceContext::class)->current()->slug, 'project' => $project->id])
+        return redirect()->route('metribay.sources.create', ['workspace' => app(WorkspaceContext::class)->current()->slug, 'project' => $project->id])
             ->with('status', __('Project created. Add a data source to start collecting metrics.'));
     }
 

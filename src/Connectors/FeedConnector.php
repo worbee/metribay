@@ -25,19 +25,7 @@ final class FeedConnector extends ContentConnector
         $configuration = new SourceConfiguration($source->kind, $source->config, $source->reportingTimezone);
         [$start, $today] = $this->window($configuration, $now, 1, 180);
         $now = $now->utc();
-        [$body, $final] = $this->document($url, 'The feed');
-        $feed = new SimplePie;
-        $feed->set_raw_data($body);
-        $feed->enable_cache(false);
-        $feed->force_feed(true);
-        $feed->set_output_encoding('UTF-8');
-        if (! $feed->init()) {
-            throw new ConnectorException('This URL did not return a readable RSS or Atom feed.');
-        }
-        $type = $feed->get_type();
-        if (($type & (SimplePie::TYPE_RSS_ALL | SimplePie::TYPE_ATOM_ALL)) === 0) {
-            throw new ConnectorException('This URL did not return an RSS or Atom feed.');
-        }
+        [$feed, $final] = $this->read($url);
         $items = $feed->get_items();
         if (count($items) > self::MAX_ITEMS) {
             throw new ConnectorException('This feed has more entries than Metribay can store. No partial totals were accepted.');
@@ -86,6 +74,33 @@ final class FeedConnector extends ContentConnector
         }
 
         return new CollectionResult(daily: $daily, events: $events, authoritativeEvents: ['feed_item' => $start->utc()->toIso8601String()]);
+    }
+
+    public function checkAddress(string $url): void
+    {
+        $this->read(ContentUrl::normalize($url));
+    }
+
+    /**
+     * @return array{0: SimplePie, 1: string} The parsed feed and its final HTTPS address.
+     */
+    private function read(string $url): array
+    {
+        [$body, $final] = $this->document($url, 'The feed');
+        $feed = new SimplePie;
+        $feed->set_raw_data($body);
+        $feed->enable_cache(false);
+        $feed->force_feed(true);
+        $feed->set_output_encoding('UTF-8');
+        if (! $feed->init()) {
+            throw new ConnectorException('This URL did not return a readable RSS or Atom feed.');
+        }
+        $type = $feed->get_type();
+        if (($type & (SimplePie::TYPE_RSS_ALL | SimplePie::TYPE_ATOM_ALL)) === 0) {
+            throw new ConnectorException('This URL did not return an RSS or Atom feed.');
+        }
+
+        return [$feed, $final];
     }
 
     private function identity(Item $item): string

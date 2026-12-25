@@ -243,7 +243,9 @@ class Dashboard extends Component
         $findings = app(ProjectFindings::class);
         $breakdowns = app(AudienceBreakdowns::class);
         foreach ($projects as &$project) {
-            $project['findings'] = $project['sources'] !== [] ? $findings->forSources($project['sources'], $project['id'])['findings'] : [];
+            $report = $project['sources'] !== [] ? $findings->forSources($project['sources'], $project['id']) : ['findings' => [], 'checked' => false];
+            $project['findings'] = $report['findings'];
+            $project['findings_checked'] = $report['checked'];
             $reports = $project['sources'] !== [] ? $breakdowns->forSources($project['sources'], $period) : [];
             // The analytics source with the most visits speaks for the project.
             $best = collect($reports)->sortByDesc(fn (array $byDimension): float => (float) ($byDimension['channel']['total'] ?? 0))->first() ?? [];

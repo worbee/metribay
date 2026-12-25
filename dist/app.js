@@ -8017,29 +8017,33 @@ function Zd(e, t, n) {
 });
 // resources/js/hourly-refresh.js
 function Qd() {
-	let e = /* @__PURE__ */ new WeakMap(), t = !1;
-	async function n() {
-		let n = [...document.querySelectorAll("[data-hourly-refresh]")];
-		for (let t of n) e.has(t) || e.set(t, Date.now());
-		if (!(t || document.hidden)) {
-			t = !0;
+	let e = 36e5, t = 5e3, n = /* @__PURE__ */ new WeakMap(), r = /* @__PURE__ */ new WeakMap();
+	function i(n) {
+		return !n.matches("[data-import-pending]") && !n.querySelector("[data-import-pending]") ? (r.delete(n), e) : (r.has(n) || r.set(n, Date.now()), Date.now() - r.get(n) < 6e5 ? t : e);
+	}
+	let a = !1;
+	async function o() {
+		let e = [...document.querySelectorAll("[data-hourly-refresh]")];
+		for (let t of e) n.has(t) || n.set(t, Date.now());
+		if (!(a || document.hidden)) {
+			a = !0;
 			try {
-				for (let t of n) {
-					let n = e.get(t);
-					if (Date.now() - n < 36e5) continue;
+				for (let t of e) {
+					let e = n.get(t);
+					if (Date.now() - e < i(t)) continue;
 					let r = window.Livewire?.find(t.getAttribute("wire:id"));
 					if (r) try {
-						await r.$refresh(), e.set(t, Date.now());
+						await r.$refresh(), n.set(t, Date.now());
 					} catch {
-						e.set(t, Date.now());
+						n.set(t, Date.now());
 					}
 				}
 			} finally {
-				t = !1;
+				a = !1;
 			}
 		}
 	}
-	n(), setInterval(n, 6e4), document.addEventListener("visibilitychange", n), document.addEventListener("livewire:navigated", n);
+	o(), setInterval(o, t), document.addEventListener("visibilitychange", o), document.addEventListener("livewire:navigated", o);
 }
 var $d = [
 	"revenue",

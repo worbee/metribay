@@ -387,6 +387,13 @@ class SourceSetupController
                     } catch (ConnectorException $exception) {
                         throw ValidationException::withMessages(['resource_id' => __($exception->getMessage())]);
                     }
+                    try {
+                        app(ConnectorRegistry::class)->content($kind)->checkAddress($values['resource_id']);
+                    } catch (ProviderRequestLimit) {
+                        // The site answered but asks for fewer requests: the import tries again by itself.
+                    } catch (ConnectorException) {
+                        throw ValidationException::withMessages(['resource_id' => self::unreadableAddress($kind)]);
+                    }
                 }
                 if (in_array($kind, ProviderCatalog::FOLLOWER_PROVIDERS, true)) {
                     $values['resource_id'] = ProviderCatalog::socialAccount($kind, $values['resource_id'], 'resource_id');
@@ -572,6 +579,13 @@ class SourceSetupController
     {
         return $kind === 'azure_devops' ? __('Azure DevOps could not list environments. Check the connected account, then try again.')
             : __('GitHub could not list deployments. Check the connected account, then try again.');
+    }
+
+    private static function unreadableAddress(string $kind): string
+    {
+        return $kind === 'sitemap'
+            ? __('Metribay could not read a sitemap at this address. Check that it opens in your browser and lists your pages as XML. Many sites use /sitemap.xml.')
+            : __('Metribay could not read a feed at this address. Check that it opens in your browser and is an RSS or Atom feed, not a web page. Many sites use /feed.');
     }
 
     /** Billing keys have no manual entry, so a failed listing always points back to the key. */

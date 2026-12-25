@@ -90,6 +90,15 @@ final class SitemapConnector extends ContentConnector
             replaceDailyDates: [$today->toDateString() => ['published_urls']], sitemapUrls: $catalog);
     }
 
+    /** Reads only the first document; the import reads the sitemaps an index lists. */
+    public function checkAddress(string $url): void
+    {
+        $seen = [];
+        if (! in_array($this->fetch($url, $seen)->documentElement?->localName, ['urlset', 'sitemapindex'], true)) {
+            throw new ConnectorException('This URL did not return a sitemap or a sitemap index.');
+        }
+    }
+
     /**
      * @param  array<string, true>  $seen
      */

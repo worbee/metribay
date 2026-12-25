@@ -12,6 +12,9 @@ abstract class ContentConnector extends AbstractConnector
 {
     private const MAX_REDIRECTS = 3;
 
+    /** Fails with a ConnectorException when the address does not return a document this connector can read. */
+    abstract public function checkAddress(string $url): void;
+
     /**
      * @return array{0: string, 1: string} Body and the final HTTPS address.
      */

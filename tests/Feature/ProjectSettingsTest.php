@@ -54,7 +54,7 @@ class ProjectSettingsTest extends TestCase
         $this->get('/w/settings/projects/new')->assertOk()->assertSee('Create project');
         $response = $this->post('/w/settings/projects', ['name' => 'Example', 'domain' => 'https://example.com/']);
         $project = $this->scoped(fn () => Project::query()->sole());
-        $response->assertRedirect('/w/settings/projects/'.$project->id)->assertSessionHas('status');
+        $response->assertRedirect('/w/settings/sources/new?project='.$project->id)->assertSessionHas('status');
         $this->assertSame('example.com', $project->domain);
         $this->get('/w/settings')->assertOk()->assertSee('Open project')->assertSee('Add project')->assertSee('Bring in your first numbers');
     }

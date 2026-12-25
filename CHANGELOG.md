@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The first import appears by itself.** While a data source waits for its first import, the project page and the overview refresh every five seconds, for up to ten minutes, then hourly as before. The page promised this already but only refreshed after an hour.
+- **Feed and sitemap addresses are checked during setup.** An address Metribay can't read is refused with a reason and can be corrected, instead of becoming a data source that always fails. Setup reads only the first document of a sitemap index. A site that answers "too many requests" doesn't block setup. Feed and sitemap connectors gain `checkAddress()`; `ConnectorRegistry::content()` returns them.
+- **Creating a project opens Add data source**, as its steps promise, instead of the empty project page.
+- Cards on the project index show **Recent findings** only when there was data to check, and otherwise use the project page's wording instead of "Nothing unusual in the last 30 days".
+- WordPress.org setup no longer mentions a connected account. A failed data source without an account isn't told to check one, and "Existing history is shown below" appears only after a successful import.
+- Five new strings and one removed, in all twelve languages. No migration. Hosts must publish the new assets.
+
 ## 2.4.2 — 2026-12-25
 
 - **Data sources keep their order.** `Project::sources()` now returns sources in the order they were added. It had no order, so on PostgreSQL a project's sources could change places on its page after an import. No figures change. A host that sorts this relation itself must use `reorder()` instead of `orderBy()` or `latest()`, or its order only breaks ties. No migration or new string.
