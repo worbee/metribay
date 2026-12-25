@@ -142,6 +142,8 @@ class DashboardData
                         $metric['values'] = array_column($series, 'value');
                         // The period before is the baseline for unusual days at the start of this one.
                         $metric['previous_values'] = array_column($previous, 'value');
+                        $metric['partial_days'] = self::partialPoints($series);
+                        $metric['previous_partial_days'] = self::partialPoints($previous);
                         unset($metric['series'], $metric['previous_series']);
                     }
                     $metrics[] = $metric;
@@ -236,6 +238,29 @@ class DashboardData
     }
 
     /**
+     * Days of the period (or of the period before) that are not final in at least one of the metrics.
+     *
+     * @param  list<array<string, mixed>>  $metrics
+     * @return list<int>
+     */
+    private function partialDays(array $metrics, bool $previous = false): array
+    {
+        $prefix = $previous ? 'previous_' : '';
+        $days = array_map(fn (array $metric): array => $metric[$prefix.'partial_days'] ?? self::partialPoints($metric[$prefix.'series'] ?? []), $metrics);
+
+        return array_values(array_unique(array_merge(...$days)));
+    }
+
+    /**
+     * @param  list<array{partial?: bool}>  $series
+     * @return list<int>
+     */
+    private static function partialPoints(array $series): array
+    {
+        return array_keys(array_filter(array_column($series, 'partial')));
+    }
+
+    /**
      * Volume floors for unusual days, by metric key, as editors set them in project settings.
      *
      * @return array<string, int>
@@ -278,13 +303,20 @@ class DashboardData
      *
      * @param  list<float|null>  $series
      * @param  list<float|null>  $previous
-     * @return array{marks: array<int, string>, unusual: array{kind: string, date: string}|null}
+     * @param  list<int>  $partial  Days of the series that are not final yet.
+     * @param  list<int>  $previousPartial  The same for the period before.
+     * @return array{marks: array<int, string>, day_marks: array<int, string>, unusual: array{kind: string, date: string}|null}
      */
-    private function unusual(array $series, array $previous, float $floor, ?string $startDate): array
+    private function unusual(array $series, array $previous, float $floor, ?string $startDate, array $partial = [], array $previousPartial = []): array
     {
         $baseline = array_slice($previous, -UnusualDays::BASELINE);
+        $skipped = count($previous) - count($baseline);
+        $notFinal = [
+            ...array_map(fn (int $day): int => $day - $skipped, array_values(array_filter($previousPartial, fn (int $day): bool => $day >= $skipped))),
+            ...array_map(fn (int $day): int => $day + count($baseline), $partial),
+        ];
         $marks = [];
-        foreach (UnusualDays::mark([...$baseline, ...$series], $floor, count($baseline)) as $index => $kind) {
+        foreach (UnusualDays::mark([...$baseline, ...$series], $floor, count($baseline), $notFinal) as $index => $kind) {
             $marks[$index - count($baseline)] = $kind;
         }
 
@@ -406,9 +438,10 @@ class DashboardData
         }
         $mixed = count($amounts) > 1;
         $series = $mixed ? [] : $this->dailySum(array_map(fn (array $metric): array => $this->values($metric), $metrics), $days);
-        $marks = $snapshot || $mixed ? ['marks' => [], 'day_marks' => [], 'unusual' => null] : $this->unusual($series, $this->dailySum(array_map(fn (array $metric): array => $this->previousValues($metric), $metrics), $days), $floor, $metrics[0]['start_date'] ?? null);
+        $partialDays = $mixed ? [] : $this->partialDays($metrics);
+        $marks = $snapshot || $mixed ? ['marks' => [], 'day_marks' => [], 'unusual' => null] : $this->unusual($series, $this->dailySum(array_map(fn (array $metric): array => $this->previousValues($metric), $metrics), $days), $floor, $metrics[0]['start_date'] ?? null, $partialDays, $this->partialDays($metrics, true));
 
-        return ['key' => $key, 'unit' => MetricRegistry::get($key)->unit, 'amounts' => array_map(fn (string $currency, float $amount): array => ['currency' => $currency, 'value' => $amount], array_keys($amounts), $amounts), 'value' => $value, 'previous' => $previous, 'change' => ! $snapshot && $value !== null && $previous !== null && $previous > 0 ? 100 * ($value - $previous) / $previous : null, 'partial' => in_array(true, array_column($metrics, 'partial'), true), 'series' => $this->sparkline($series), 'marks' => $marks['marks'], 'day_marks' => $marks['day_marks'], 'unusual' => $marks['unusual'], 'start_date' => $metrics[0]['start_date'] ?? null, 'missing' => array_keys(array_filter($series, fn (?float $value): bool => $value === null)), 'parts' => $parts];
+        return ['key' => $key, 'unit' => MetricRegistry::get($key)->unit, 'amounts' => array_map(fn (string $currency, float $amount): array => ['currency' => $currency, 'value' => $amount], array_keys($amounts), $amounts), 'value' => $value, 'previous' => $previous, 'change' => ! $snapshot && $value !== null && $previous !== null && $previous > 0 ? 100 * ($value - $previous) / $previous : null, 'partial' => in_array(true, array_column($metrics, 'partial'), true), 'series' => $this->sparkline($series), 'marks' => $marks['marks'], 'day_marks' => $marks['day_marks'], 'partial_days' => $partialDays, 'unusual' => $marks['unusual'], 'start_date' => $metrics[0]['start_date'] ?? null, 'missing' => array_keys(array_filter($series, fn (?float $value): bool => $value === null)), 'parts' => $parts];
     }
 
     /**

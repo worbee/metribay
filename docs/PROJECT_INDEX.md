@@ -18,6 +18,7 @@ Sparklines are a neutral grey line; colour appears only as a dot on an unusual d
 Rules (`Metrics\UnusualDays`):
 
 - A day is **high** when it is at least twice the usual day, and **low** when it is half of it or less. The usual day is the median of the 14 days before it; at least 10 of them must be known. Unknown days are never counted as zero.
+- A day that isn't final yet (today, or the latest dates a provider still revises) can be **high**, but never **low**: it may simply be unfinished. It is also left out of the usual day. When it becomes final, the normal rule applies.
 - A **volume floor** keeps small numbers quiet: a high day needs at least the floor, a low day a usual day of at least the floor. The default is 100 for every metric (`UnusualDays::DEFAULT_FLOOR`). Editors override it per metric under **Unusual days** in project settings (`projects.display.floors`; only values other than 100 are stored).
 - Uptime has its own rule: a day below 99.5 % is **down**.
 - Snapshot values (open issues, indexed pages, published URLs, page speed) are not marked.

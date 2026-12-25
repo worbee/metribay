@@ -305,7 +305,9 @@ class Dashboard extends Component
             $snapshot = MetricRegistry::get(DashboardData::CATEGORIES[$column])->snapshot;
             $dayMarks = [];
             if (! $snapshot && ! $mixed && $period->days <= DashboardData::SPARKLINE_POINTS) {
-                $dayMarks = UnusualDays::mark($series);
+                // A day that is not final in one project is not final for the total.
+                $partialDays = array_values(array_unique(array_merge(...array_map(fn (array $cell): array => $cell['partial_days'] ?? [], $members))));
+                $dayMarks = UnusualDays::mark($series, partial: $partialDays);
             }
             $cells[$column] = ['value' => $value, 'previous' => $previous, 'secondary' => $column === 'development' ? array_sum(array_column($reported, 'secondary')) : null,
                 'change' => ! $snapshot && $value !== null && $previous !== null && $previous > 0 ? 100 * ($value - $previous) / $previous : null,

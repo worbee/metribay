@@ -53,6 +53,22 @@ class UnusualDaysTest extends TestCase
         $this->assertSame([], UnusualDays::mark([...$this->steady(14), 500.0], from: 15));
     }
 
+    public function test_a_day_that_is_not_final_can_be_high_but_never_low(): void
+    {
+        $this->assertSame([], UnusualDays::mark([...$this->steady(14), 72.0], partial: [14]));
+        $this->assertSame([14 => 'high'], UnusualDays::mark([...$this->steady(14), 900.0], partial: [14]));
+        // Only the unfinished day is spared; a final fall before it still counts.
+        $this->assertSame([14 => 'low'], UnusualDays::mark([...$this->steady(14), 72.0, 10.0], partial: [15]));
+    }
+
+    public function test_days_that_are_not_final_do_not_join_the_baseline(): void
+    {
+        // Nine final days are too few, even though fourteen have a value.
+        $values = [...$this->steady(14), 900.0];
+        $this->assertSame([14 => 'high'], UnusualDays::mark($values, partial: [10, 11, 12, 13]));
+        $this->assertSame([], UnusualDays::mark($values, partial: [9, 10, 11, 12, 13]));
+    }
+
     public function test_uptime_below_99_5_percent_is_down(): void
     {
         $this->assertSame([1 => 'down', 3 => 'down'], UnusualDays::uptime([100.0, 99.4, null, 12.0, 99.5]));

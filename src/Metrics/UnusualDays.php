@@ -6,7 +6,8 @@ namespace Metribay\Core\Metrics;
  * Days worth a look in a daily series. A day is high when it is at least twice the median of the 14 days before it,
  * and low when it is half that median or less. At least 10 of those 14 days must be known; an unknown day is never
  * counted as zero. The volume floor keeps small numbers quiet: a high day needs at least that value, a low day a
- * usual day of at least that value. Uptime has its own rule: a day below 99.5% is marked down.
+ * usual day of at least that value. A day that is not final yet can already be high, but never low, and it is left out
+ * of the baseline. Uptime has its own rule: a day below 99.5% is marked down.
  * Sparklines, the index cards and project findings share these rules (docs/PROJECT_INDEX.md).
  */
 final class UnusualDays
@@ -29,25 +30,31 @@ final class UnusualDays
      *
      * @param  list<float|int|null>  $values  Daily values, oldest first: the shown period, optionally preceded by baseline days.
      * @param  int  $from  Index of the first shown day. Earlier values only serve as the baseline.
+     * @param  list<int>  $partial  Indexes into $values of days that are not final yet, such as today.
      * @return array<int, 'high'|'low'> Marks keyed by index into $values.
      */
-    public static function mark(array $values, float $floor = self::DEFAULT_FLOOR, int $from = 0): array
+    public static function mark(array $values, float $floor = self::DEFAULT_FLOOR, int $from = 0, array $partial = []): array
     {
         $marks = [];
         $count = count($values);
+        $partial = array_fill_keys($partial, true);
+        $final = [];
+        foreach ($values as $i => $value) {
+            $final[] = isset($partial[$i]) ? null : $value;
+        }
         for ($i = max(0, $from); $i < $count; $i++) {
             $value = $values[$i];
             if ($value === null) {
                 continue;
             }
-            $usual = self::usual($values, $i);
+            $usual = self::usual($final, $i);
             if ($usual === null) {
                 continue;
             }
             $value = (float) $value;
             if ($value >= $floor && $value + 1e-9 >= self::HIGH_RATIO * $usual && $value > $usual) {
                 $marks[$i] = 'high';
-            } elseif ($usual >= $floor && $value <= self::LOW_RATIO * $usual + 1e-9) {
+            } elseif (! isset($partial[$i]) && $usual >= $floor && $value <= self::LOW_RATIO * $usual + 1e-9) {
                 $marks[$i] = 'low';
             }
         }

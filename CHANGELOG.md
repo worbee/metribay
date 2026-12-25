@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Unfinished days are no longer marked low.** On the project index, a day whose numbers aren't final yet (usually today) can still be marked high, but not low, and it no longer counts towards the usual day. This covers cards, sparklines, the **Last :count days** column and the **All projects** row. An uptime fall today is still marked. `UnusualDays::mark()` takes an optional list of partial days. No migration or new string.
+
 ## 2.4.0 — 2026-12-22
 
 - **Stripe data source.** A workspace owner can connect a Stripe account with a restricted key (Balance: Read and Subscriptions: Read) and follow daily **net revenue**, **monthly recurring revenue** and **paying subscribers**. Each currency is its own data source and nothing is converted. Net revenue is after processing fees and includes tax, before refunds and disputes; it goes back over the chosen history. Stripe only shows current subscriptions, so MRR and subscribers start on the day the source is added. Totals are calculated in memory: customer IDs and subscription records are never stored. Keys that can read customers, charges, payment intents or invoices are refused, at setup and on every collection. **Stripe net revenue** can be a project index column or card metric, and monthly reports include the three metrics. New `StripeConnector` and [docs/STRIPE.md](docs/STRIPE.md). No migration. New strings in every interface language.

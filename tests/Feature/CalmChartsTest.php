@@ -34,14 +34,17 @@ class CalmChartsTest extends TestCase
         return app(WorkspaceContext::class)->run($this->workspace, $callback);
     }
 
-    /** @param array<int, float> $byDaysAgo */
-    private function source(Project $project, string $kind, string $label, string $metric, array $byDaysAgo): Source
+    /**
+     * @param  array<int, float>  $byDaysAgo
+     * @param  list<int>  $partialDaysAgo
+     */
+    private function source(Project $project, string $kind, string $label, string $metric, array $byDaysAgo, array $partialDaysAgo = []): Source
     {
         $now = CarbonImmutable::now('UTC');
         $source = Source::create(['project_id' => $project->id, 'kind' => $kind, 'label' => $label, 'config' => [], 'identity_hash' => hash('sha256', $project->id.$label), 'reporting_timezone' => 'UTC', 'last_success_at' => $now, 'latest_data_date' => $now->toDateString()]);
         $rows = [];
         foreach ($byDaysAgo as $ago => $value) {
-            $rows[] = ['metric' => $metric, 'date' => $now->subDays($ago)->toDateString(), 'value' => $value, 'is_partial' => false];
+            $rows[] = ['metric' => $metric, 'date' => $now->subDays($ago)->toDateString(), 'value' => $value, 'is_partial' => in_array($ago, $partialDaysAgo, true)];
         }
         app(MetricStore::class)->persist($source, new CollectionResult($rows), $now);
 
@@ -81,6 +84,39 @@ class CalmChartsTest extends TestCase
         // Seven days have only the seven before as a baseline: too few known days for the first of them.
         $week = $this->scoped(fn () => app(DashboardData::class)->overview(7))[0]['summary']['traffic'];
         $this->assertSame([3 => 'high'], $week['marks']);
+    }
+
+    public function test_an_unfinished_day_is_not_low_on_cards_in_the_strip_or_in_the_totals(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-12 09:00', 'UTC'));
+        $days = [0 => 72.0] + array_fill(1, 40, 300.0);
+        $this->scoped(function () use ($days) {
+            foreach (['One', 'Two', 'Three', 'Four'] as $name) {
+                $this->source(Project::create(['name' => $name, 'slug' => strtolower($name)]), 'umami', $name, 'visits', $days, [0]);
+            }
+        });
+
+        foreach (['overview', 'projects'] as $method) {
+            $traffic = $this->scoped(fn () => app(DashboardData::class)->{$method}(30))[0]['summary']['traffic'];
+            $this->assertTrue($traffic['partial']);
+            $this->assertSame([], $traffic['marks']);
+            $this->assertNull($traffic['unusual']);
+            $this->assertSame(0, DashboardData::strip(['traffic' => $traffic], ['traffic' => 'Visits'], 30)['count']);
+        }
+        foreach (['cards', 'table'] as $layout) {
+            $this->owner->forceFill(['preferences' => ['layout' => $layout]])->save();
+            $page = $this->actingAs($this->owner)->get('/w/calm')->assertOk()->getContent();
+            $this->assertStringNotContainsString('is-low"></', $page);
+            $this->assertStringNotContainsString('spark-mark is-low', $page);
+            $this->assertStringNotContainsString('low on 12 Dec', $page);
+        }
+
+        // Once the day is final, the same number is a fall.
+        $this->travelTo(CarbonImmutable::parse('2026-12-13 09:00', 'UTC'));
+        $this->scoped(fn () => Source::query()->get()->each(fn (Source $source) => app(MetricStore::class)->persist($source, new CollectionResult([['metric' => 'visits', 'date' => '2026-12-12', 'value' => 72.0, 'is_partial' => false]]), CarbonImmutable::now('UTC'))));
+        $traffic = $this->scoped(fn () => app(DashboardData::class)->overview(30))[0]['summary']['traffic'];
+        $this->assertSame(['kind' => 'low', 'date' => '2026-12-12'], $traffic['unusual']);
+        $this->actingAs($this->owner)->get('/w/calm')->assertOk()->assertSee('low on 12 Dec');
     }
 
     public function test_a_higher_floor_from_project_settings_keeps_the_days_quiet(): void
