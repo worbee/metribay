@@ -309,7 +309,7 @@ class DashboardData
      */
     private function unusual(array $series, array $previous, float $floor, ?string $startDate, array $partial = [], array $previousPartial = []): array
     {
-        $baseline = array_slice($previous, -UnusualDays::BASELINE);
+        $baseline = array_slice($previous, -UnusualDays::HISTORY);
         $skipped = count($previous) - count($baseline);
         $notFinal = [
             ...array_map(fn (int $day): int => $day - $skipped, array_values(array_filter($previousPartial, fn (int $day): bool => $day >= $skipped))),

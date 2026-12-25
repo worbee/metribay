@@ -69,6 +69,57 @@ class UnusualDaysTest extends TestCase
         $this->assertSame([], UnusualDays::mark($values, partial: [9, 10, 11, 12, 13]));
     }
 
+    /**
+     * Weeks of five days at 300 and a weekend at 90.
+     *
+     * @return list<float|null>
+     */
+    private function weeks(int $weeks, float $weekend = 90.0): array
+    {
+        return array_merge(...array_fill(0, $weeks, [300.0, 300.0, 300.0, 300.0, 300.0, $weekend, $weekend]));
+    }
+
+    public function test_a_quiet_weekend_is_not_low(): void
+    {
+        $this->assertSame([], UnusualDays::mark($this->weeks(6), 50));
+        // One earlier week is enough to know the weekday, as in a seven-day period.
+        $this->assertSame([], UnusualDays::mark(array_slice($this->weeks(6), -14), 50));
+    }
+
+    public function test_a_fall_on_a_quiet_weekend_or_a_busy_weekday_is_still_low(): void
+    {
+        $values = $this->weeks(6);
+        $values[37] = 140.0;
+        $values[40] = 45.0;
+        $this->assertSame([37 => 'low', 40 => 'low'], UnusualDays::mark($values, 50));
+    }
+
+    public function test_one_odd_week_does_not_change_what_a_weekday_usually_brings(): void
+    {
+        // A busy Saturday does not make the next ordinary one low, and a holiday does not hide the next fall.
+        $values = $this->weeks(6);
+        $values[26] = 290.0;
+        $values[28] = 20.0;
+        $values[35] = 30.0;
+        $this->assertSame([28 => 'low', 35 => 'low'], UnusualDays::mark($values, 50));
+    }
+
+    public function test_the_floor_also_applies_to_a_quiet_weekday(): void
+    {
+        $values = $this->weeks(6);
+        $values[40] = 10.0;
+        // Ninety on a usual Saturday is under the default floor of 100.
+        $this->assertSame([], UnusualDays::mark($values));
+        $this->assertSame([40 => 'low'], UnusualDays::mark($values, 90));
+    }
+
+    public function test_without_an_earlier_known_weekday_the_usual_day_decides(): void
+    {
+        $values = [...$this->steady(14), 90.0];
+        $values[0] = $values[7] = null;
+        $this->assertSame([14 => 'low'], UnusualDays::mark($values));
+    }
+
     public function test_uptime_below_99_5_percent_is_down(): void
     {
         $this->assertSame([1 => 'down', 3 => 'down'], UnusualDays::uptime([100.0, 99.4, null, 12.0, 99.5]));

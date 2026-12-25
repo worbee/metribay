@@ -6,8 +6,9 @@ namespace Metribay\Core\Metrics;
  * Days worth a look in a daily series. A day is high when it is at least twice the median of the 14 days before it,
  * and low when it is half that median or less. At least 10 of those 14 days must be known; an unknown day is never
  * counted as zero. The volume floor keeps small numbers quiet: a high day needs at least that value, a low day a
- * usual day of at least that value. A day that is not final yet can already be high, but never low, and it is left out
- * of the baseline. Uptime has its own rule: a day below 99.5% is marked down.
+ * usual day of at least that value. For a low day the usual day is no higher than what its own weekday usually brings
+ * (the median of the last four), so a quiet weekend is not a fall. A day that is not final yet can already be high, but
+ * never low, and it is left out of the baseline. Uptime has its own rule: a day below 99.5% is marked down.
  * Sparklines, the index cards and project findings share these rules (docs/PROJECT_INDEX.md).
  */
 final class UnusualDays
@@ -15,6 +16,12 @@ final class UnusualDays
     public const BASELINE = 14;
 
     public const MIN_BASELINE_DAYS = 10;
+
+    /** How many of the same weekday before a day tell what that weekday usually brings. */
+    public const WEEKS = 4;
+
+    /** Days worth passing to mark() before the first shown day. */
+    public const HISTORY = 7 * self::WEEKS;
 
     public const HIGH_RATIO = 2.0;
 
@@ -54,8 +61,11 @@ final class UnusualDays
             $value = (float) $value;
             if ($value >= $floor && $value + 1e-9 >= self::HIGH_RATIO * $usual && $value > $usual) {
                 $marks[$i] = 'high';
-            } elseif (! isset($partial[$i]) && $usual >= $floor && $value <= self::LOW_RATIO * $usual + 1e-9) {
-                $marks[$i] = 'low';
+            } elseif (! isset($partial[$i])) {
+                $usual = min($usual, self::usualWeekday($final, $i) ?? $usual);
+                if ($usual >= $floor && $value <= self::LOW_RATIO * $usual + 1e-9) {
+                    $marks[$i] = 'low';
+                }
             }
         }
 
@@ -93,6 +103,24 @@ final class UnusualDays
         }
 
         return self::median(array_map(fn (mixed $value): float => (float) $value, $before));
+    }
+
+    /**
+     * The median of the same weekday in the WEEKS weeks before index $i, or null when none of them is known.
+     *
+     * @param  list<float|int|null>  $values
+     */
+    private static function usualWeekday(array $values, int $i): ?float
+    {
+        $before = [];
+        for ($week = 1; $week <= self::WEEKS; $week++) {
+            $value = $values[$i - 7 * $week] ?? null;
+            if ($value !== null) {
+                $before[] = (float) $value;
+            }
+        }
+
+        return $before === [] ? null : self::median($before);
     }
 
     /** @param non-empty-list<float> $values */

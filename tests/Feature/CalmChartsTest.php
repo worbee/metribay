@@ -119,6 +119,36 @@ class CalmChartsTest extends TestCase
         $this->actingAs($this->owner)->get('/w/calm')->assertOk()->assertSee('low on 12 Dec');
     }
 
+    public function test_quiet_weekends_are_not_low_but_a_weekend_fall_is(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-14 09:00', 'UTC'));
+        $days = [];
+        for ($ago = 1; $ago <= 60; $ago++) {
+            $days[$ago] = CarbonImmutable::now('UTC')->subDays($ago)->isWeekend() ? 120.0 : 300.0;
+        }
+        // Saturday 14 November had a spike; the Saturdays after it are ordinary, also at the start of the period.
+        $days[30] = 290.0;
+        $this->scoped(function () use ($days) {
+            foreach (['One', 'Two', 'Three', 'Four'] as $name) {
+                $this->source(Project::create(['name' => $name, 'slug' => strtolower($name)]), 'umami', $name, 'visits', $days);
+            }
+        });
+        foreach ([7, 30] as $period) {
+            $this->assertSame([], $this->scoped(fn () => app(DashboardData::class)->overview($period))[0]['summary']['traffic']['day_marks']);
+        }
+        foreach (['cards', 'table'] as $layout) {
+            $this->owner->forceFill(['preferences' => ['layout' => $layout]])->save();
+            $this->actingAs($this->owner)->get('/w/calm?days=30')->assertOk()->assertDontSee('low on');
+        }
+
+        // Half an ordinary Sunday is a fall, in the project and in the All projects row.
+        $this->scoped(fn () => Source::query()->get()->each(fn (Source $source) => app(MetricStore::class)->persist($source, new CollectionResult([['metric' => 'visits', 'date' => '2026-12-13', 'value' => 50.0, 'is_partial' => false]]), CarbonImmutable::now('UTC'))));
+        $traffic = $this->scoped(fn () => app(DashboardData::class)->overview(30))[0]['summary']['traffic'];
+        $this->assertSame(['kind' => 'low', 'date' => '2026-12-13'], $traffic['unusual']);
+        $page = $this->actingAs($this->owner)->get('/w/calm?days=30')->assertOk()->getContent();
+        $this->assertSame(5, substr_count($page, 'low on 13 Dec'));
+    }
+
     public function test_a_higher_floor_from_project_settings_keeps_the_days_quiet(): void
     {
         $project = $this->scoped(function () {

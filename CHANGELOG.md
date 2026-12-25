@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Unfinished days are no longer marked low.** On the project index, a day whose numbers aren't final yet (usually today) can still be marked high, but not low, and it no longer counts towards the usual day. This covers cards, sparklines, the **Last :count days** column and the **All projects** row. An uptime fall today is still marked. `UnusualDays::mark()` takes an optional list of partial days. No migration or new string.
+- **Quiet weekends are no longer marked low.** A low day on the project index must now also be at half or less of what the same weekday usually brings, judged by the four weeks before. Sites that are busy on weekdays no longer show a low Saturday and Sunday every week; a real weekend fall is still marked. The volume floor applies to the usual weekday too. High days, uptime and project findings are unchanged. No migration or new string. Rules: docs/PROJECT_INDEX.md.
 
 ## 2.4.0 — 2026-12-22
 
