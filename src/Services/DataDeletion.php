@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Metribay\Core\Models\Project;
+use Metribay\Core\Models\Source;
 use Metribay\Core\Models\Workspace;
 
 /**
@@ -24,6 +25,27 @@ class DataDeletion
             DB::table('projects')->where('workspace_id', $workspace->id)->where('id', $projectId)->lockForUpdate()->first()
                 ?? throw (new ModelNotFoundException)->setModel(Project::class, [$projectId]);
             $this->deleteProjects($workspace, collect([$projectId]));
+        });
+    }
+
+    /**
+     * Deletes one data source that never imported anything. The row is locked and checked again first, so an import
+     * that finishes at the same moment keeps its data. Returns false when the data source has data and stays.
+     */
+    public function emptySource(Workspace $workspace, int $sourceId): bool
+    {
+        return DB::transaction(function () use ($workspace, $sourceId): bool {
+            $source = Source::query()->where('workspace_id', $workspace->id)->lockForUpdate()->findOrFail($sourceId);
+            if (! $source->neverImported()) {
+                return false;
+            }
+            $sources = collect([$sourceId]);
+            $this->deleteSourceHistory($workspace, $sources);
+            DB::table('project_events')->where('workspace_id', $workspace->id)->whereIn('source_id', $sources)->delete();
+            DB::table('hidden_charts')->where('workspace_id', $workspace->id)->whereIn('source_id', $sources)->delete();
+            DB::table('sources')->where('workspace_id', $workspace->id)->whereIn('id', $sources)->delete();
+
+            return true;
         });
     }
 
@@ -55,19 +77,7 @@ class DataDeletion
         foreach ($projectIds->chunk(200) as $projects) {
             $sourceIds = DB::table('sources')->where('workspace_id', $workspace->id)->whereIn('project_id', $projects)->pluck('id');
             foreach ($sourceIds->chunk(200) as $sources) {
-                $months = DB::table('search_query_months')->where('workspace_id', $workspace->id)->whereIn('source_id', $sources)->pluck('id');
-                foreach ($months->chunk(500) as $chunk) {
-                    DB::table('search_query_month_rows')->whereIn('search_query_month_id', $chunk)->delete();
-                }
-                DB::table('search_query_months')->where('workspace_id', $workspace->id)->whereIn('source_id', $sources)->delete();
-                $breakdowns = DB::table('breakdown_months')->where('workspace_id', $workspace->id)->whereIn('source_id', $sources)->pluck('id');
-                foreach ($breakdowns->chunk(500) as $chunk) {
-                    DB::table('breakdown_month_rows')->whereIn('breakdown_month_id', $chunk)->delete();
-                }
-                DB::table('breakdown_months')->where('workspace_id', $workspace->id)->whereIn('source_id', $sources)->delete();
-                foreach (self::SOURCE_TABLES as $table) {
-                    DB::table($table)->where('workspace_id', $workspace->id)->whereIn('source_id', $sources)->delete();
-                }
+                $this->deleteSourceHistory($workspace, $sources);
             }
             DB::table('monthly_reports')->where('workspace_id', $workspace->id)->whereIn('project_id', $projects)->delete();
             DB::table('project_events')->where('workspace_id', $workspace->id)->whereIn('project_id', $projects)->delete();
@@ -77,6 +87,24 @@ class DataDeletion
             }
             DB::table('sources')->where('workspace_id', $workspace->id)->whereIn('project_id', $projects)->delete();
             DB::table('projects')->where('workspace_id', $workspace->id)->whereIn('id', $projects)->delete();
+        }
+    }
+
+    /** @param  Collection<int, mixed>  $sources */
+    private function deleteSourceHistory(Workspace $workspace, Collection $sources): void
+    {
+        $months = DB::table('search_query_months')->where('workspace_id', $workspace->id)->whereIn('source_id', $sources)->pluck('id');
+        foreach ($months->chunk(500) as $chunk) {
+            DB::table('search_query_month_rows')->whereIn('search_query_month_id', $chunk)->delete();
+        }
+        DB::table('search_query_months')->where('workspace_id', $workspace->id)->whereIn('source_id', $sources)->delete();
+        $breakdowns = DB::table('breakdown_months')->where('workspace_id', $workspace->id)->whereIn('source_id', $sources)->pluck('id');
+        foreach ($breakdowns->chunk(500) as $chunk) {
+            DB::table('breakdown_month_rows')->whereIn('breakdown_month_id', $chunk)->delete();
+        }
+        DB::table('breakdown_months')->where('workspace_id', $workspace->id)->whereIn('source_id', $sources)->delete();
+        foreach (self::SOURCE_TABLES as $table) {
+            DB::table($table)->where('workspace_id', $workspace->id)->whereIn('source_id', $sources)->delete();
         }
     }
 }

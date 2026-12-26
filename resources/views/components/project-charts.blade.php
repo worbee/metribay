@@ -47,9 +47,12 @@
         @endif
     </div>
     <div class="project-actions">
+        {{-- Without a data source there is nothing to report, switch or compare yet. --}}
+        @if($statusSources)
         <a class="text-link" href="{{ route('metribay.projects.report', $routeParams) }}">{{ __('Monthly report') }}</a>
         @include('metribay::partials/project-view-switch')
         @include('metribay::partials/period-switch', ['rangeAction' => route('metribay.projects.show', $routeParams), 'rangeHidden' => $viewQuery + $archive])
+        @endif
         <a class="button button-secondary" href="{{ $eventsUrl }}" title="{{ trans_choice('{0} No events: :period|{1} :count event: :period|[2,*] :count events: :period', $eventCount, ['count' => $eventCount, 'period' => $period->label()]) }}">{{ __('Events') }} <span class="button-count">{{ \Illuminate\Support\Number::format($eventCount, locale: app()->getLocale()) }}</span></a>
         @if($canEdit ?? false)<button type="button" class="button button-secondary" data-dialog-open="new-event">@include('metribay::partials/icon',['name'=>'plus']) {{ __('Add event') }}</button>@endif
         @if(($canEdit ?? false) && !$project->archived)<a class="button button-secondary" href="{{ route('metribay.sources.create',['workspace'=>$workspace->slug,'project'=>$project->id]) }}">@include('metribay::partials/icon',['name'=>'plus']) {{ __('Add data source') }}</a>@endif
@@ -76,10 +79,10 @@
 @if(($showProjectSearch ?? false) && is_string($projectSearchView ?? null))
 @include($projectSearchView, ['searchOverview' => false])
 @endif
-@if($unlinkedGroups || (($mayCustomise ?? false) && !$customising))
+@if($unlinkedGroups || (($mayCustomise ?? false) && !$customising && $statusSources))
 <div class="group-tools">
 @if($unlinkedGroups)<nav class="group-nav" aria-label="{{ __('Groups') }}">@foreach($unlinkedGroups as $group)<a href="#group-{{ $group['key'] }}">{{ __($group['title']) }}</a>@endforeach</nav>@endif
-@if(($mayCustomise ?? false) && !$customising)<button type="button" class="button button-secondary button-small" wire:click="customise(true)">{{ __('Customise') }}</button>@endif
+@if(($mayCustomise ?? false) && !$customising && $statusSources)<button type="button" class="button button-secondary button-small" wire:click="customise(true)">{{ __('Customise') }}</button>@endif
 </div>
 @endif
 @if(($mayCustomise ?? false) && $customising)

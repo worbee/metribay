@@ -1,13 +1,18 @@
 # Changelog
 
-## Unreleased
+## 2.4.3 — 2026-12-26
 
 - **The first import appears by itself.** While a data source waits for its first import, the project page and the overview refresh every five seconds, for up to ten minutes, then hourly as before. The page promised this already but only refreshed after an hour.
 - **Feed and sitemap addresses are checked during setup.** An address Metribay can't read is refused with a reason and can be corrected, instead of becoming a data source that always fails. Setup reads only the first document of a sitemap index. A site that answers "too many requests" doesn't block setup. Feed and sitemap connectors gain `checkAddress()`; `ConnectorRegistry::content()` returns them.
 - **Creating a project opens Add data source**, as its steps promise, instead of the empty project page.
 - Cards on the project index show **Recent findings** only when there was data to check, and otherwise use the project page's wording instead of "Nothing unusual in the last 30 days".
 - WordPress.org setup no longer mentions a connected account. A failed data source without an account isn't told to check one, and "Existing history is shown below" appears only after a successful import.
-- Five new strings and one removed, in all twelve languages. No migration. Hosts must publish the new assets.
+- **A data source that never imported anything can be deleted** in Project settings (`DELETE sources/{source}`, `DataDeletion::emptySource()`, `Source::neverImported()`). One with stored history can still only be paused. An import that is running when its data source is deleted ends as cancelled instead of failing.
+- **Report, view, period and Customise controls wait for the first data source** on the project page and the project index.
+- Connecting Google says that access is read-only.
+- The demo banner offers the 31-day trial; it still said 14.
+- Eleven new strings and two removed, in all twelve languages. No migration. Hosts must publish the new assets.
+- **Security update.** The standalone host and Docker image move to nesbot/carbon 3.17.0 (GHSA-5cvh-686p-h46c, medium, and GHSA-3hfg-7jjg-93f8, low: very long date text could use up processing time).
 
 ## 2.4.2 — 2026-12-25
 

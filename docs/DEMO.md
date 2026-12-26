@@ -11,7 +11,7 @@ docker run --rm -p 127.0.0.1:8080:8080 -e APP_URL=http://127.0.0.1:8080 -e APP_K
 - **Automatic sign-in.** The first request signs the visitor in as the sample owner (`metribay.demo.email`, default `demo@metribay.example`). There is no login page to get past.
 - **Everything visible, nothing changeable.** Every button and form is there. Any request that would change something is refused before it reaches a controller, with the notice "Not available in the demo." (HTTP 403 with a JSON message for API-style requests). Sign-in with Google and other provider redirects are refused too.
 - **Still allowed:** reading every page, Livewire re-renders (sorting, periods, date ranges), the language (kept in the visitor's session; `?lang=` works while signed in) and light or dark mode (kept in the browser).
-- **A banner** under the header: the data is fictional, with **Start a 14-day trial** (`metribay.demo.trial_url`) and **Self-host it** (`metribay.demo.source_url`).
+- **A banner** under the header: the data is fictional, with **Start a 31-day trial** (`metribay.demo.trial_url`) and **Self-host it** (`metribay.demo.source_url`).
 - **No indexing.** Every response carries `X-Robots-Tag: noindex, nofollow`.
 
 ## Why nothing can be written

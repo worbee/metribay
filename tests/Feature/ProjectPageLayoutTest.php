@@ -63,6 +63,22 @@ class ProjectPageLayoutTest extends TestCase
         });
     }
 
+    public function test_report_view_and_period_controls_wait_for_the_first_data_source(): void
+    {
+        $page = '/w/layout/projects/'.$this->project->id;
+        $this->actingAs($this->owner)->get($page)->assertOk()->assertSee('Add your first data source')->assertSee('Add event')
+            ->assertDontSee('Monthly report')->assertDontSee('aria-label="Project view"', false)
+            ->assertDontSee('aria-label="Reporting period"', false)->assertDontSee('Customise');
+        $this->get('/w/layout')->assertOk()->assertSee('Add project')
+            ->assertDontSee('aria-label="Reporting period"', false)->assertDontSee('Customise');
+
+        $this->source('umami', 'Website', ['visits' => 10.0]);
+
+        $this->get($page)->assertOk()->assertSee('Monthly report')->assertSee('aria-label="Project view"', false)
+            ->assertSee('aria-label="Reporting period"', false)->assertSee('Customise');
+        $this->get('/w/layout')->assertOk()->assertSee('aria-label="Reporting period"', false)->assertSee('Customise');
+    }
+
     public function test_single_attention_link_targets_the_down_monitor(): void
     {
         $this->freezeTime();

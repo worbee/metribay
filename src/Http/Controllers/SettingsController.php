@@ -29,6 +29,7 @@ use Metribay\Core\Models\ProjectEvent;
 use Metribay\Core\Models\ProjectGroup;
 use Metribay\Core\Models\Source;
 use Metribay\Core\Services\ConfigurationTransfer;
+use Metribay\Core\Services\DataDeletion;
 use Metribay\Core\Services\HistoryExport;
 use Metribay\Core\Services\ProviderCatalog;
 use Metribay\Core\Services\WorkspaceContext;
@@ -244,6 +245,22 @@ class SettingsController
         }
 
         return back()->with('status', __('Data source updated. Existing history is retained.'));
+    }
+
+    /** Deletes a data source that never imported anything. One with history can only be paused. */
+    public function sourceDestroy(Request $request, DataDeletion $deletion): RedirectResponse
+    {
+        $this->authorize($request);
+        $source = Source::query()->whereKey($request->route('source'))->firstOrFail();
+        if (ProviderCatalog::revenue($source->kind)) {
+            $this->authorize($request, 'manage_access');
+        }
+        if (! $deletion->emptySource(app(WorkspaceContext::class)->current(), (int) $source->id)) {
+            throw ValidationException::withMessages(['source' => __('This data source has imported data, so it can’t be deleted. Pause it instead.')]);
+        }
+
+        return redirect()->route('metribay.projects.edit', ['workspace' => app(WorkspaceContext::class)->current()->slug, 'project' => $source->project_id])
+            ->with('status', __('Data source :name deleted.', ['name' => $source->label]));
     }
 
     public function environments(Request $request, ConnectorRegistry $connectors): RedirectResponse

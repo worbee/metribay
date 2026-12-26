@@ -45,6 +45,20 @@ class SourceSetupTest extends TestCase
         $this->assertDatabaseCount('sources', 1);
     }
 
+    public function test_google_setup_says_that_access_is_read_only(): void
+    {
+        config(['metribay.google.client_id' => 'fixture-id', 'metribay.google.client_secret' => 'fixture-secret']);
+        $owner = User::factory()->create();
+        $workspace = Workspace::create(['owner_id' => $owner->id, 'name' => 'Setup', 'slug' => 'setup']);
+        $project = $this->projectIn($workspace);
+        $this->actingAs($owner)->get('/w/setup/sources/new?project='.$project->id)->assertOk();
+        $this->post('/w/setup/sources/setup', ['action' => 'provider', 'kind' => 'gsc'])->assertRedirect('/w/setup/sources/new');
+
+        $this->get('/w/setup/sources/new')->assertOk()->assertSee('Metribay asks Google for read-only access.');
+        // The promise holds only while the scope is read-only.
+        $this->assertStringContainsString(urlencode('auth/webmasters.readonly'), (string) $this->get('/w/setup/sources/google')->headers->get('Location'));
+    }
+
     public function test_providers_are_grouped_with_their_purpose_and_setup_guides(): void
     {
         config(['metribay.marketing_url' => 'https://docs.example.test/']);

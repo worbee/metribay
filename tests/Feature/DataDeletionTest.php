@@ -5,6 +5,8 @@ namespace Metribay\Core\Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Metribay\Core\Connectors\SafeHttpClient;
 use Metribay\Core\Models\Connection;
 use Metribay\Core\Models\HiddenChart;
 use Metribay\Core\Models\Project;
@@ -12,6 +14,7 @@ use Metribay\Core\Models\ProjectEvent;
 use Metribay\Core\Models\ProjectGroup;
 use Metribay\Core\Models\Source;
 use Metribay\Core\Models\Workspace;
+use Metribay\Core\Services\Collector;
 use Metribay\Core\Services\DataDeletion;
 use Metribay\Core\Services\WorkspaceContext;
 use Tests\TestCase;
@@ -142,6 +145,81 @@ class DataDeletionTest extends TestCase
         $this->assertSame(1, DB::table('breakdown_month_rows')->count());
         $this->assertSame(2, $this->rows('daily_metrics', $other));
         $this->assertSame(1, $this->rows('connections', $other));
+    }
+
+    /** @param array<string, mixed> $state */
+    private function failedSource(Project $project, array $state = []): Source
+    {
+        return $this->scoped($this->workspace, function () use ($project, $state): Source {
+            $source = Source::create(['project_id' => $project->id, 'kind' => 'feed', 'label' => 'Blog feed', 'identity_hash' => str_repeat('e', 64), 'config' => ['url' => 'https://example.com/feed.xml']]);
+            $source->forceFill($state + ['last_error_at' => now(), 'consecutive_failures' => 1, 'error_code' => 'ConnectorException'])->save();
+            DB::table('sync_runs')->insert(['workspace_id' => $this->workspace->id, 'source_id' => $source->id, 'started_at' => now(), 'status' => 'failed']);
+
+            return $source;
+        });
+    }
+
+    public function test_a_data_source_that_never_imported_can_be_deleted(): void
+    {
+        $connection = $this->connection($this->workspace);
+        $project = $this->projectWithHistory($this->workspace, $connection, 'Shop', 'a');
+        $failed = $this->failedSource($project);
+        $settings = '/w/studio/projects/'.$project->id.'/settings';
+        // The project's other data source has history, so only the failed one offers it.
+        $page = (string) $this->actingAs($this->owner)->get($settings)->assertOk()->getContent();
+        $this->assertSame(1, substr_count($page, 'Delete data source'));
+
+        $this->delete('/w/studio/sources/'.$failed->id)->assertRedirect($settings)->assertSessionHas('status', 'Data source Blog feed deleted.');
+
+        $this->assertDatabaseMissing('sources', ['id' => $failed->id]);
+        $this->assertDatabaseMissing('sync_runs', ['source_id' => $failed->id]);
+        $this->assertSame(1, $this->rows('sources', $this->workspace));
+        $this->assertSame(2, $this->rows('daily_metrics', $this->workspace));
+        $this->assertDatabaseHas('connections', ['id' => $connection->id]);
+    }
+
+    public function test_a_data_source_with_history_is_kept(): void
+    {
+        $project = $this->projectWithHistory($this->workspace, $this->connection($this->workspace), 'Shop', 'a');
+        $imported = $this->failedSource($project, ['last_success_at' => now()->subDay()]);
+        // Never collected, but its history came from elsewhere, such as a moved project.
+        $restored = $this->scoped($this->workspace, fn (): Source => Source::query()->where('kind', 'umami')->sole());
+        $this->assertNull($restored->last_success_at);
+
+        foreach ([$imported, $restored] as $source) {
+            $this->actingAs($this->owner)->delete('/w/studio/sources/'.$source->id)->assertSessionHasErrors('source');
+            $this->assertDatabaseHas('sources', ['id' => $source->id]);
+        }
+        $this->assertSame(2, $this->rows('daily_metrics', $this->workspace));
+    }
+
+    public function test_only_people_who_can_edit_the_workspace_delete_a_data_source(): void
+    {
+        $project = $this->projectWithHistory($this->workspace, $this->connection($this->workspace), 'Shop', 'a');
+        $failed = $this->failedSource($project);
+        $stranger = User::factory()->create();
+        Workspace::create(['owner_id' => $stranger->id, 'name' => 'Other', 'slug' => 'other']);
+
+        $this->assertContains($this->actingAs($stranger)->delete('/w/studio/sources/'.$failed->id)->status(), [403, 404]);
+        $this->delete('/w/other/sources/'.$failed->id)->assertNotFound();
+        $this->assertDatabaseHas('sources', ['id' => $failed->id]);
+    }
+
+    public function test_a_data_source_deleted_during_its_import_ends_the_import_quietly(): void
+    {
+        $project = $this->projectWithHistory($this->workspace, $this->connection($this->workspace), 'Shop', 'a');
+        $source = $this->failedSource($project);
+        $this->app->instance(SafeHttpClient::class, new SafeHttpClient(fn () => ['93.184.216.34']));
+        Http::fake(function () use ($source) {
+            app(DataDeletion::class)->emptySource($this->workspace, $source->id);
+
+            return Http::response([], 503);
+        });
+
+        $run = $this->scoped($this->workspace, fn () => app(Collector::class)->run($source));
+
+        $this->assertSame('cancelled', $run->status);
+        $this->assertDatabaseMissing('sync_runs', ['source_id' => $source->id]);
     }
 
     public function test_metric_history_exports_as_csv_for_the_current_workspace_only(): void

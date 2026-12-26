@@ -46,6 +46,7 @@ Route::middleware(['web', 'auth', 'auth.session', 'verified'])->group(function (
         Route::get('/connections/{connection}/google', [SourceSetupController::class, 'googleReconnect'])->middleware('throttle:10,1')->name('metribay.connections.google');
         Route::post('/sources', [SettingsController::class, 'sourceStore'])->name('metribay.sources.store');
         Route::patch('/sources/{source}', [SettingsController::class, 'sourceUpdate'])->name('metribay.sources.update');
+        Route::delete('/sources/{source}', [SettingsController::class, 'sourceDestroy'])->middleware('throttle:30,1')->name('metribay.sources.destroy');
         Route::post('/sources/{source}/check', [SettingsController::class, 'check'])->name('metribay.sources.check');
         Route::post('/sources/{source}/github/retry', [SettingsController::class, 'retryGitHub'])->middleware('throttle:10,1')->name('metribay.sources.github.retry');
         Route::post('/sources/{source}/environments', [SettingsController::class, 'environments'])->middleware('throttle:30,1')->name('metribay.sources.environments');

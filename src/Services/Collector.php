@@ -66,6 +66,10 @@ class Collector
                 $run->update(['status' => 'success', 'rows_written' => $rows, 'finished_at' => $finished]);
             });
         } catch (\Throwable $error) {
+            if (! Source::query()->whereKey($source->id)->exists()) {
+                // Deleted while its import ran, and its runs with it: there is nothing left to record or retry.
+                return $run->forceFill(['status' => 'cancelled']);
+            }
             $code = class_basename($error);
             $detail = self::errorDetail($error);
             DB::transaction(function () use ($source, $run, $code, $detail): void {
