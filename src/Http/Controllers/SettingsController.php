@@ -17,6 +17,7 @@ use Metribay\Core\Connectors\DeploymentAccess;
 use Metribay\Core\Connectors\GitHubRepositoryUnavailable;
 use Metribay\Core\Connectors\GoogleRevocation;
 use Metribay\Core\Connectors\ProviderRequestLimit;
+use Metribay\Core\Connectors\SearchConsoleUnverified;
 use Metribay\Core\Connectors\SourceConfiguration;
 use Metribay\Core\Contracts\ConnectionCredentials;
 use Metribay\Core\Contracts\GoogleAuthorization;
@@ -289,7 +290,7 @@ class SettingsController
             $connectors->for($source->kind)->collect(new SourceConfiguration($source->kind, array_merge($source->config, ['days' => 1, 'limit' => 1, 'period_days' => []]), $source->reporting_timezone), $source->connection ? app(ConnectionCredentials::class)->resolve($source->connection) : ($source->kind === 'pagespeed' ? app(PageSpeedCredentials::class)->resolve() : []), CarbonImmutable::now('UTC'));
         } catch (ProviderRequestLimit $exception) {
             throw ValidationException::withMessages(['connection_id' => $exception->getMessage()]);
-        } catch (DeploymentAccess|GitHubRepositoryUnavailable $exception) {
+        } catch (DeploymentAccess|GitHubRepositoryUnavailable|SearchConsoleUnverified $exception) {
             throw ValidationException::withMessages(['connection_id' => __($exception->getMessage())]);
         } catch (\Throwable) {
             throw ValidationException::withMessages(['connection_id' => __('The provider could not confirm access. Check the resource, the connected account and provider permissions.')]);

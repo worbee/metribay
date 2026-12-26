@@ -457,6 +457,8 @@
     "Google could not confirm access with this sign-in. Try again and allow read access.": "Google s to prijavo ni mogel potrditi dostopa. Poskusi znova in dovoli dostop za branje.",
     "Google could not connect. Try again and allow read access.": "Google se ni mogel povezati. Poskusi znova in dovoli dostop za branje.",
     "Google did not confirm the revocation. Remove Metribay under Third-party connections in your Google Account.": "Google preklica ni potrdil. Odstrani Metribay v svojem Google Računu pod Povezave z drugimi aplikacijami.",
+    "Google doesn’t list the account as a verified user of the property; verify it again in Search Console": "Google računa ne navaja kot potrjenega uporabnika lastnosti; znova jo potrdi v Search Console",
+    "Google doesn’t list the connected account as a verified user of this Search Console property. Verify the property again in Search Console, or choose an account that has access. Collection then resumes by itself.": "Google povezanega računa ne navaja kot potrjenega uporabnika te lastnosti v Search Console. Lastnost znova potrdi v Search Console ali izberi račun, ki ima dostop. Zbiranje se nato nadaljuje samo.",
     "Google withdraws access for the whole Google login, so other connected accounts created with the same Google login stop collecting too, also in other workspaces.": "Google prekliče dostop za celotno prijavo Google, zato prenehajo zbirati tudi drugi povezani računi, ustvarjeni z isto prijavo Google, tudi v drugih delovnih prostorih.",
     "Google’s analytics for websites and apps": "Googlova analitika za spletna mesta in aplikacije",
     "Grant this service account read access to the relevant Google property.": "Tem service accountu odobri dostop za branje do ustrezne Google lastnosti.",

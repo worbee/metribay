@@ -66,7 +66,7 @@ final class GscConnector extends AbstractConnector
             }
         }
         if (! $visible) {
-            throw new ConnectorException('The Search Console property is not accessible to these credentials.');
+            throw new SearchConsoleUnverified;
         }
         $query = function (string $state, CarbonImmutable $start, string $scope = 'overall') use ($site, $headers, $today): array {
             $data = $this->json($this->http->request('POST', 'https://searchconsole.googleapis.com/webmasters/v3/sites/'.rawurlencode($site).'/searchAnalytics/query', [

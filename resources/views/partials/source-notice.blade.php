@@ -6,6 +6,7 @@
     $errorCode === 'GitHubRepositoryUnavailable' => __('GitHub repository unavailable. Check the repository name and give the connected account access.'),
     $errorCode === 'GitHubDeploymentAccess' => __('GitHub did not allow reading deployments. Allow read access to deployments for this connected account, or clear the deployment environments.'),
     $errorCode === 'AzureDevOpsDeploymentAccess' => __('Azure DevOps did not allow reading environments. Give the access token the Environment (Read & manage) scope, or clear the deployment environments.'),
+    $errorCode === 'SearchConsoleUnverified' => __(\Metribay\Core\Connectors\SearchConsoleUnverified::MESSAGE),
     $googleExpired => __('Google access for this data source’s connected account expired or was revoked. Reconnect the account to resume collection.'),
     $errorCode !== '' && empty($source['connection_id']) && ! \Metribay\Core\Services\ProviderCatalog::requiresConnection($source['kind']) => __('Collection needs attention. Reference: :code. Check the data source settings.', ['code' => $errorCode]),
     $errorCode !== '' => __('Collection needs attention. Reference: :code. Check the data source settings and its connected account.', ['code' => $errorCode]),

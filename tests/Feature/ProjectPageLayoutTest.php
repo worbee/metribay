@@ -6,6 +6,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Metribay\Core\Connectors\CollectionResult;
+use Metribay\Core\Connectors\SearchConsoleUnverified;
 use Metribay\Core\Models\Connection;
 use Metribay\Core\Models\HiddenChart;
 use Metribay\Core\Models\Project;
@@ -147,6 +148,21 @@ class ProjectPageLayoutTest extends TestCase
         $this->get('/w/layout/projects/'.$this->project->id.'/settings')->assertOk()
             ->assertSee('Google access expired or was revoked; reconnect the account');
         $this->assertNotNull($failed->id);
+    }
+
+    public function test_a_property_google_no_longer_verifies_says_so(): void
+    {
+        $this->freezeTime();
+        $this->source('gsc', 'Search account', ['clicks' => 1.0], ['consecutive_failures' => 1, 'error_code' => 'SearchConsoleUnverified', 'last_error_at' => CarbonImmutable::now('UTC')]);
+
+        $this->actingAs($this->owner)->get('/w/layout/projects/'.$this->project->id)->assertOk()
+            ->assertSee(SearchConsoleUnverified::MESSAGE)->assertDontSee('Reference: SearchConsoleUnverified');
+        $short = 'Google doesn’t list the account as a verified user of the property; verify it again in Search Console';
+        $this->get('/w/layout/projects/'.$this->project->id.'/settings')->assertOk()->assertSee($short)->assertDontSee('SearchConsoleUnverified');
+        foreach (array_diff(array_keys(config('metribay.locales')), ['en']) as $locale) {
+            $this->assertNotSame($short, __($short, [], $locale), $locale);
+            $this->assertNotSame(SearchConsoleUnverified::MESSAGE, __(SearchConsoleUnverified::MESSAGE, [], $locale), $locale);
+        }
     }
 
     public function test_hidden_charts_leave_an_attention_warning_target(): void

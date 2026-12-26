@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Metribay\Core\Tests\Connectors;
 
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Metribay\Core\Connectors\BingConnector;
@@ -14,6 +15,7 @@ use Metribay\Core\Connectors\Ga4Connector;
 use Metribay\Core\Connectors\GoogleAuthorizationExpired;
 use Metribay\Core\Connectors\GoogleToken;
 use Metribay\Core\Connectors\GscConnector;
+use Metribay\Core\Connectors\SearchConsoleUnverified;
 use Metribay\Core\Connectors\SourceConfiguration;
 use Metribay\Core\Connectors\UmamiConnector;
 use Metribay\Core\Connectors\WpOrgConnector;
@@ -818,5 +820,20 @@ final class ProviderConnectorsTest extends FixtureTestCase
         return ['metadata' => ['timeZone' => 'UTC'], 'rowCount' => count($rows), 'rows' => $rows,
             'dimensionHeaders' => $daily ? [['name' => 'date']] : [],
             'metricHeaders' => array_map(static fn (string $name): array => ['name' => $name], $daily ? ['totalUsers', 'sessions', 'screenPageViews', 'engagedSessions', 'averageSessionDuration', 'keyEvents'] : ['totalUsers'])];
+    }
+
+    public function test_gsc_names_a_property_that_google_no_longer_lists_as_verified(): void
+    {
+        foreach ([[['siteUrl' => 'sc-domain:example.com', 'permissionLevel' => 'siteUnverifiedUser']], [['siteUrl' => 'https://example.com/', 'permissionLevel' => 'siteOwner']], []] as $entries) {
+            Http::swap(new Factory);
+            Http::fake(['*/token' => Http::response(['access_token' => 'fixture', 'expires_in' => 3600]), '*/sites' => Http::response(['siteEntry' => $entries])]);
+            try {
+                (new GscConnector($this->http()))->collect(new SourceConfiguration('gsc', ['site_url' => 'sc-domain:example.com'], 'America/Los_Angeles'), $this->googleCredentials(), $this->now());
+                $this->fail('An unverified property must not be collected.');
+            } catch (SearchConsoleUnverified $exception) {
+                $this->assertStringContainsString('Verify the property again in Search Console', $exception->getMessage());
+            }
+            Http::assertNotSent(fn ($request): bool => str_contains($request->url(), 'searchAnalytics'));
+        }
     }
 }

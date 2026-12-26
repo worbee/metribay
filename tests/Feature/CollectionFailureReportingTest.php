@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Queue;
 use Metribay\Core\Connectors\ConnectorException;
 use Metribay\Core\Connectors\ProviderRequestLimit;
 use Metribay\Core\Connectors\SafeHttpClient;
+use Metribay\Core\Connectors\SearchConsoleUnverified;
 use Metribay\Core\Contracts\ProviderRequests;
 use Metribay\Core\Jobs\CollectionAttemptFailed;
 use Metribay\Core\Jobs\CollectSource;
@@ -90,6 +91,63 @@ class CollectionFailureReportingTest extends TestCase
         $failing = false;
         $this->assertSame('success', $this->scoped(fn () => app(Collector::class)->run($source))->status);
         $this->assertNull($this->scoped(fn () => $source->fresh()->error_detail));
+    }
+
+    /** @return array{Source, callable(list<array<string, string>>, bool): void} A Search Console source, and a switch for the listed properties and a failing country list. */
+    private function searchConsole(): array
+    {
+        $source = $this->scoped(function () {
+            $connection = new Connection(['workspace_id' => app(WorkspaceContext::class)->id(), 'kind' => 'gsc', 'name' => 'Search account']);
+            $connection->storeSecrets(['client_id' => 'fixture-id', 'client_secret' => 'fixture-secret', 'refresh_token' => 'fixture-refresh']);
+            $connection->save();
+            $project = Project::create(['name' => 'Search', 'slug' => 'search']);
+            $config = ['site_url' => 'sc-domain:example.com', 'days' => 30];
+
+            return Source::create(['project_id' => $project->id, 'kind' => 'gsc', 'label' => 'Search Console', 'connection_id' => $connection->id, 'config' => $config,
+                'identity_hash' => ProviderCatalog::identityHash('gsc', $config, 'America/Los_Angeles'), 'reporting_timezone' => 'America/Los_Angeles'])->fresh();
+        });
+        $listed = [];
+        $broken = false;
+        Http::fake(function ($request) use (&$listed, &$broken) {
+            return match (true) {
+                str_contains($request->url(), '/token') => Http::response(['access_token' => 'fixture', 'expires_in' => 3600]),
+                str_ends_with($request->url(), '/sites') => Http::response(['siteEntry' => $listed]),
+                $broken && $request['dimensions'] === ['country'] => Http::response(['error' => ['message' => 'fixture-secret']], 500),
+                $request['dimensions'] === ['date'] => Http::response(['rows' => [['keys' => ['2026-10-22'], 'impressions' => 40, 'clicks' => 4]]]),
+                default => Http::response([]),
+            };
+        });
+
+        return [$source, function (array $entries, bool $fails) use (&$listed, &$broken): void {
+            [$listed, $broken] = [$entries, $fails];
+        }];
+    }
+
+    public function test_a_successful_run_keeps_why_a_list_was_skipped(): void
+    {
+        [$source, $answer] = $this->searchConsole();
+        $answer([['siteUrl' => 'sc-domain:example.com', 'permissionLevel' => 'siteOwner']], true);
+        $run = $this->scoped(fn () => app(Collector::class)->run($source, true));
+        $this->assertSame(['success', null], [$run->status, $run->error_code]);
+        $this->assertStringStartsWith('country: ', $run->error_detail);
+        $this->assertStringContainsString('HTTP 500', $run->error_detail);
+        $this->assertStringNotContainsString('fixture-secret', $run->error_detail);
+        $this->assertNull($this->scoped(fn () => $source->fresh()->error_detail));
+
+        $answer([['siteUrl' => 'sc-domain:example.com', 'permissionLevel' => 'siteOwner']], false);
+        $this->assertNull($this->scoped(fn () => app(Collector::class)->run($source->fresh(), true))->error_detail);
+    }
+
+    public function test_a_property_that_lost_its_verification_is_named_and_the_access_check_explains_it(): void
+    {
+        [$source, $answer] = $this->searchConsole();
+        $answer([['siteUrl' => 'sc-domain:example.com', 'permissionLevel' => 'siteUnverifiedUser']], false);
+        $run = $this->scoped(fn () => app(Collector::class)->run($source));
+        $this->assertSame(['failed', 'SearchConsoleUnverified', SearchConsoleUnverified::MESSAGE], [$run->status, $run->error_code, $run->error_detail]);
+
+        $this->actingAs(User::query()->findOrFail($this->workspace->owner_id))
+            ->post(route('metribay.sources.check', ['workspace' => 'failures', 'source' => $source->id]))
+            ->assertSessionHasErrors(['connection_id' => SearchConsoleUnverified::MESSAGE]);
     }
 
     public function test_other_exceptions_store_only_their_class(): void

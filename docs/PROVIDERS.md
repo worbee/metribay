@@ -26,7 +26,9 @@ Search Console and Bing also report top search queries (see docs/PROJECT_PAGE.md
 
 **Google AI features** (`ai_clicks`, `ai_impressions`) come from one more Search Console request with `scope: generativeAi`, `dimensions: [date]` and `dataState: all`. Google answers with explicit zero days, has data from 2026-05-18 (`GscConnector::AI_SINCE`) and allows no `query` dimension. A source without stored AI figures reads its whole window once (`SourceConfiguration::$storedMetrics`), later syncs only the usual recent days. Google's normal totals include AI features, so the two are never added.
 
-The AI request and the top lists are extras: when one fails, `CollectionResult::$breakdownErrors` names it, the collection still succeeds and stored rows stay.
+The AI request and the top lists are extras: when one fails, `CollectionResult::$breakdownErrors` names it, the collection still succeeds and stored rows stay. The successful run keeps the reason in `sync_runs.error_detail` (`country: Search Console returned HTTP 500…`).
+
+**Lost verification.** When the property is missing from the account's list, or listed as `siteUnverifiedUser`, collection stops with `SearchConsoleUnverified`, which the app explains in the reader's language. It recovers by itself once Google verifies the property again.
 
 **Platform properties** (`sc-creator-profile:youtube.com/…`, also instagram.com, tiktok.com and x.com) are Search Console properties of a social profile. Google lists them with a `platformProperty` handle, which names them in the picker ("YouTube · handle"), and has data only from the day the property was verified. Their clicks lead to the profile, so they are stored as `profile_clicks` and `profile_impressions`, without AI figures. `Source::searchSites()` selects Search Console sources of websites only.
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.1 — 2026-12-26
+
+- **A lost Search Console verification says so.** When Google no longer lists the connected account as a verified user of the property, the project page, the project settings and **Check provider access** now say that and what to do. Before, they showed only `ConnectorException` or a general message.
+- For operators: a successful collection that had to skip an optional list or metric, such as the top countries, keeps the reason in `sync_runs.error_detail`. Before, the reason was only in the log's context, which a host can drop.
+- Two new strings in all twelve languages. No migration.
+
 ## 2.5.0 — 2026-12-26
 
 - **Google AI features.** Search Console data sources record **Google AI impressions** and **Google AI clicks**: how often the site appeared in AI Overviews and AI Mode, and how often someone clicked. Google already counts both in the site's impressions and clicks, so they are charts of their own and never added to them. Google reports them from 18 May 2026; an existing data source reads that history at its next sync.

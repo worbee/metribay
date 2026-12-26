@@ -66,7 +66,8 @@ class Collector
                 }
                 $rows = $this->store->persist($fresh, $result, $now);
                 $fresh->forceFill(['last_success_at' => $finished, 'consecutive_failures' => 0, 'error_code' => null, 'error_detail' => null])->save();
-                $run->update(['status' => 'success', 'rows_written' => $rows, 'finished_at' => $finished]);
+                // A successful run keeps why an optional list or metric could not be read.
+                $run->update(['status' => 'success', 'rows_written' => $rows, 'error_detail' => self::skippedDetail($result->breakdownErrors), 'finished_at' => $finished]);
             });
         } catch (\Throwable $error) {
             if (! Source::query()->whereKey($source->id)->exists()) {
@@ -94,7 +95,19 @@ class Collector
         if (! $error instanceof ConnectorException && ! $error instanceof ProviderRequestLimit) {
             return null;
         }
-        $message = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $error->getMessage()));
+
+        return self::bounded($error->getMessage());
+    }
+
+    /** @param  array<string, string>  $errors  Safe connector messages by the list or metric that was skipped. */
+    private static function skippedDetail(array $errors): ?string
+    {
+        return self::bounded(implode(' ', array_map(fn (string $part, string $message): string => $part.': '.$message, array_keys($errors), $errors)));
+    }
+
+    private static function bounded(string $message): ?string
+    {
+        $message = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $message));
 
         return $message === '' ? null : mb_strimwidth($message, 0, 255, '…');
     }
