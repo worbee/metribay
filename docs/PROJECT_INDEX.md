@@ -41,7 +41,7 @@ Paddle net revenue (`revenue`), Stripe net revenue (`stripe_revenue`) and Store 
 
 ## Suggestions
 
-Each card can show one next step, phrased by what it shows rather than by provider (`Services\ProjectSuggestions`): first data source for a new project; for a project with a domain, visits, search, uptime and page speed when missing; release downloads for a GitHub repository. Its button opens **Add data source** at the matching provider group. **Not now** dismisses it for the project (`dismissed_suggestions`), and the next one takes its place. Search tracking a host already runs (Cloud's SEO) counts as search, and a project whose data comes only from the host never gets the first-source step.
+Each card can show one next step, phrased by what it shows rather than by provider (`Services\ProjectSuggestions`): first data source for a new project; for a project with a domain, visits, search, uptime and page speed when missing; release downloads for a GitHub repository; and last, for a project with a domain, following a competitor, which opens that page instead. Its button opens **Add data source** at the matching provider group. **Not now** dismisses it for the project (`dismissed_suggestions`), and the next one takes its place. Search tracking a host already runs (Cloud's SEO) counts as search, and a project whose data comes only from the host never gets the first-source step.
 
 ## Preferences on the account
 

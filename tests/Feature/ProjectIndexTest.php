@@ -211,8 +211,8 @@ class ProjectIndexTest extends TestCase
     public function test_suggestions_follow_what_a_project_lacks_and_not_now_moves_to_the_next(): void
     {
         $this->assertSame(['first_source'], ProjectSuggestions::candidates('site.example.test', []));
-        $this->assertSame(['search', 'uptime', 'speed'], ProjectSuggestions::candidates('site.example.test', ['umami']));
-        $this->assertSame(['uptime', 'speed'], ProjectSuggestions::candidates('site.example.test', ['umami'], managedSearch: true));
+        $this->assertSame(['search', 'uptime', 'speed', 'competitor'], ProjectSuggestions::candidates('site.example.test', ['umami']));
+        $this->assertSame(['uptime', 'speed', 'competitor'], ProjectSuggestions::candidates('site.example.test', ['umami'], managedSearch: true));
         $this->assertSame(['releases'], ProjectSuggestions::candidates(null, ['github']));
         $this->assertSame([], ProjectSuggestions::candidates(null, ['github', 'github_releases']));
 
@@ -228,10 +228,11 @@ class ProjectIndexTest extends TestCase
             ->call('dismissSuggestion', $project->id, 'search')
             ->assertDontSee('See which searches bring people here')->assertSee('Know when the site goes down')
             ->call('dismissSuggestion', $project->id, 'uptime')->call('dismissSuggestion', $project->id, 'speed')
+            ->assertSee('/projects/'.$project->id.'/competitor', false)->call('dismissSuggestion', $project->id, 'competitor')
             ->assertDontSee('Not now');
-        $this->assertSame(3, $this->scoped(fn () => DismissedSuggestion::query()->where('user_id', $this->owner->id)->count()));
+        $this->assertSame(4, $this->scoped(fn () => DismissedSuggestion::query()->where('user_id', $this->owner->id)->count()));
         $component->call('dismissSuggestion', $project->id, 'invented');
-        $this->assertSame(3, $this->scoped(fn () => DismissedSuggestion::query()->count()));
+        $this->assertSame(4, $this->scoped(fn () => DismissedSuggestion::query()->count()));
 
         // Viewers see the numbers without the next steps.
         $this->viewerOnly();

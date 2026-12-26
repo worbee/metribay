@@ -1234,6 +1234,27 @@ final class SampleSources
     }
 
     /**
+     * A competitor's sitemap, collected daily: the pages known at the start, then the ones they published.
+     *
+     * @param  list<string>  $known  Paths listed on the first day.
+     * @param  array<int, list<string>>  $added  Paths by days ago.
+     */
+    public function competitor(string $domain, array $known, array $added): SampleSource
+    {
+        $page = fn (string $path): array => ['url' => 'https://'.$domain.$path, 'last_modified_at' => null];
+        $urls = array_map($page, $known);
+        $collections = [];
+        for ($ago = $this->first(45); $ago >= 0; $ago--) {
+            $urls = [...$urls, ...array_map($page, $added[$ago] ?? [])];
+            $at = $this->now->subDays($ago)->subMinutes(48);
+            $collections[] = ['result' => new CollectionResult(daily: [$this->row('competitor_urls', $at->utc()->startOfDay(), count($urls), false)],
+                replaceDailyDates: [$at->utc()->toDateString() => ['competitor_urls']], sitemapUrls: $urls), 'at' => $at];
+        }
+
+        return new SampleSource('sitemap', $domain, ['url' => 'https://'.$domain.'/sitemap.xml', 'days' => 180, 'competitor' => true], 'UTC', $collections, $this->now->subMinutes(48));
+    }
+
+    /**
      * @param  array<string, mixed>  $config
      * @param  list<CollectionResult>  $results
      */

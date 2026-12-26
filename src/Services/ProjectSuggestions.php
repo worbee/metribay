@@ -15,7 +15,7 @@ final class ProjectSuggestions
     /**
      * Suggestions in the order they are offered.
      *
-     * @var array<string, array{title: string, body: string, action: string, group: string}>
+     * @var array<string, array{title: string, body: string, action: string, group: string, route?: string}>
      */
     public const ALL = [
         'first_source' => ['title' => 'Bring in your first numbers', 'body' => 'Connect an analytics tool, search data, uptime checks or a code repository. Metribay collects daily from then on.', 'action' => 'Add a data source', 'group' => ''],
@@ -24,6 +24,7 @@ final class ProjectSuggestions
         'uptime' => ['title' => 'Know when the site goes down', 'body' => 'Add an uptime monitor to see outages next to traffic.', 'action' => 'Add uptime checks', 'group' => 'health'],
         'speed' => ['title' => 'Track how fast pages load', 'body' => 'Add a page speed check to see the score and loading times day by day.', 'action' => 'Add page speed', 'group' => 'health'],
         'releases' => ['title' => 'Count downloads of each release', 'body' => 'Add the repository’s releases to see downloads next to commits.', 'action' => 'Add release downloads', 'group' => 'code'],
+        'competitor' => ['title' => 'See when a competitor publishes', 'body' => 'Enter their website address. Metribay counts the pages they add to their sitemap and lists the newest.', 'action' => 'Follow a competitor', 'group' => '', 'route' => 'metribay.projects.competitor'],
     ];
 
     /**
@@ -32,9 +33,10 @@ final class ProjectSuggestions
      * @param  list<string>  $kinds  Provider kinds of the project's data sources.
      * @param  bool  $managedSearch  The host already runs search tracking for the project.
      * @param  bool  $managed  The host runs any data source for the project, so it already has numbers.
+     * @param  bool  $competitor  The project follows a competitor.
      * @return list<string>
      */
-    public static function candidates(?string $domain, array $kinds, bool $managedSearch = false, bool $managed = false): array
+    public static function candidates(?string $domain, array $kinds, bool $managedSearch = false, bool $managed = false, bool $competitor = false): array
     {
         if ($kinds === [] && ! $managed) {
             return ['first_source'];
@@ -58,6 +60,9 @@ final class ProjectSuggestions
         if ($has(['github']) && ! $has(['github_releases'])) {
             $keys[] = 'releases';
         }
+        if (filled($domain) && ! $competitor) {
+            $keys[] = 'competitor';
+        }
 
         return $keys;
     }
@@ -65,8 +70,8 @@ final class ProjectSuggestions
     /**
      * The next suggestion for each project, or none.
      *
-     * @param  list<array{id: int, domain: ?string, sources: list<array{kind: string}>, managed?: list<mixed>, managed_search?: bool}>  $projects
-     * @return array<int, array{key: string, title: string, body: string, action: string, group: string}>
+     * @param  list<array{id: int, domain: ?string, sources: list<array{kind: string, metric_keys?: list<string>}>, managed?: list<mixed>, managed_search?: bool}>  $projects
+     * @return array<int, array{key: string, title: string, body: string, action: string, group: string, route?: string}>
      */
     public static function next(array $projects): array
     {
@@ -76,7 +81,8 @@ final class ProjectSuggestions
         $next = [];
         foreach ($projects as $project) {
             $skip = $dismissed->get($project['id'], []);
-            foreach (self::candidates($project['domain'] ?? null, array_column($project['sources'], 'kind'), ($project['managed_search'] ?? false) === true, ($project['managed'] ?? []) !== []) as $key) {
+            foreach (self::candidates($project['domain'] ?? null, array_column($project['sources'], 'kind'), ($project['managed_search'] ?? false) === true, ($project['managed'] ?? []) !== [],
+                in_array('competitor_urls', array_merge(...array_column($project['sources'], 'metric_keys')), true)) as $key) {
                 if (! in_array($key, $skip, true)) {
                     $next[$project['id']] = ['key' => $key, ...self::ALL[$key]];
                     break;

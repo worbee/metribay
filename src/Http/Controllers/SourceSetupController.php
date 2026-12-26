@@ -23,6 +23,7 @@ use Metribay\Core\Connectors\ProviderRequestLimit;
 use Metribay\Core\Connectors\RequestLimited;
 use Metribay\Core\Connectors\ResourceDiscovery;
 use Metribay\Core\Connectors\SafeHttpClient;
+use Metribay\Core\Connectors\SitemapTooLarge;
 use Metribay\Core\Contracts\ConnectionCredentials;
 use Metribay\Core\Contracts\GoogleAuthorization;
 use Metribay\Core\Contracts\ManagedSources;
@@ -391,6 +392,8 @@ class SourceSetupController
                         app(ConnectorRegistry::class)->content($kind)->checkAddress($values['resource_id']);
                     } catch (ProviderRequestLimit) {
                         // The site answered but asks for fewer requests: the import tries again by itself.
+                    } catch (SitemapTooLarge) {
+                        throw ValidationException::withMessages(['resource_id' => __(SitemapTooLarge::MESSAGE)]);
                     } catch (ConnectorException) {
                         throw ValidationException::withMessages(['resource_id' => self::unreadableAddress($kind)]);
                     }

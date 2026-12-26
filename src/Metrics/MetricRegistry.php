@@ -15,8 +15,8 @@ final class MetricRegistry
     /** Unique counts and ratios: separate audiences of one tool still cannot be added up (the same person visits both). */
     private const NON_ADDITIVE = ['visitors', 'active_users', 'bounce_rate', 'avg_visit_duration'];
 
-    /** Values that mean nothing added up (a status, a percentage, a score, the pages one engine indexed): one source at a time. */
-    private const NEVER = ['indexed_pages', 'plugin_rating', 'monitor_status', 'uptime_24h', 'response_time_24h', 'lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'];
+    /** Values that mean nothing added up (a status, a percentage, a score, the pages one engine indexed, one competitor's pages): one source at a time. */
+    private const NEVER = ['indexed_pages', 'competitor_new_urls', 'competitor_urls', 'plugin_rating', 'monitor_status', 'uptime_24h', 'response_time_24h', 'lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'];
 
     /**
      * How a metric's sources combine on one chart: "sum" (separate counts, such as Google and Bing clicks, add up to
@@ -62,6 +62,8 @@ final class MetricRegistry
             ['active_users', 'Active users', 'count', 'period'], ['key_events', 'Key events', 'count', 'sum'],
             ['published_items', 'Items published', 'count', 'sum'], ['published_urls', 'Published URLs', 'count', 'latest', true],
             ['new_urls', 'New URLs detected', 'count', 'sum'],
+            // From a competitor's sitemap: never the project's own pages.
+            ['competitor_new_urls', 'New competitor pages', 'count', 'sum'], ['competitor_urls', 'Competitor pages', 'count', 'latest', true],
             ['indexed_pages', 'Indexed pages', 'count', 'latest'], ['commits', 'Commits', 'count', 'sum'], ['prs_merged', 'PRs merged', 'count', 'sum'],
             ['loc_changed', 'Lines changed', 'lines', 'sum'],
             ['pipeline_runs_succeeded', 'Pipeline runs succeeded', 'count', 'sum'], ['pipeline_runs_failed', 'Pipeline runs failed', 'count', 'sum'], ['open_issues', 'Open issues', 'count', 'latest', true], ['stars', 'GitHub stars', 'count', 'latest', true],

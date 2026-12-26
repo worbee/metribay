@@ -40,7 +40,7 @@ final class MonthlyReportRules
 
     /** Rates, rolling 28-day field data, uptime and counts that describe work rather than results never lead a summary. */
     private const NEVER_LEAD = ['bounce_rate', 'avg_visit_duration', 'uptime_24h', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls',
-        'open_issues', 'loc_changed', 'published_urls', 'indexed_pages', 'pipeline_runs_succeeded', 'active_installs', 'plugin_rating'];
+        'open_issues', 'loc_changed', 'published_urls', 'competitor_new_urls', 'competitor_urls', 'indexed_pages', 'pipeline_runs_succeeded', 'active_installs', 'plugin_rating'];
 
     private const KPI_LIMIT = 6;
 
@@ -148,7 +148,7 @@ final class MonthlyReportRules
                 $otherDays = (int) ($figure[$prefix.'days'] ?? $days);
                 $otherKnown = (int) ($figure[$prefix.'known'] ?? $otherDays);
                 if ($valuePartial || $otherPartial) {
-                    if (in_array($figure['key'], ['published_items', 'new_urls'], true) || $known < $days / 2 || $otherKnown < $otherDays / 2) {
+                    if (in_array($figure['key'], ['published_items', 'new_urls', 'competitor_new_urls'], true) || $known < $days / 2 || $otherKnown < $otherDays / 2) {
                         return null;
                     }
                     [$value, $other, $perDay] = [$value / max(1, $known), $other / max(1, $otherKnown), true];

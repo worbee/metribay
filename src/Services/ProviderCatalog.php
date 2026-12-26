@@ -41,7 +41,7 @@ class ProviderCatalog
             'github' => ['GitHub', ['token', 'client_id', 'installation_id', 'private_key'], ['token', 'private_key'], ['repository', 'days', 'environments', 'convert_to_events'], 'UTC'],
             'github_releases' => ['GitHub releases', ['token'], ['token'], ['repository'], 'UTC'],
             'feed' => ['RSS / Atom', [], [], ['url', 'days', 'convert_to_events'], 'UTC'],
-            'sitemap' => ['Sitemap', [], [], ['url', 'days', 'convert_to_events'], 'UTC'],
+            'sitemap' => ['Sitemap', [], [], ['url', 'days', 'convert_to_events', 'competitor'], 'UTC'],
             'uptimerobot' => ['UptimeRobot', ['api_key'], ['api_key'], ['monitor_id'], 'UTC'],
             'paddle' => ['Paddle Billing', ['api_key'], ['api_key'], ['paddle_account', 'days'], 'UTC'],
             'stripe' => ['Stripe', ['api_key'], ['api_key'], ['stripe_account', 'days'], 'UTC'],
@@ -91,7 +91,7 @@ class ProviderCatalog
                 'environments' => ['sometimes', 'array', 'list', 'max:'.self::MAX_ENVIRONMENTS], 'environments.*' => ['required', 'string', 'max:255', 'regex:/^[^\x00-\x1F\x7F,]+$/u']],
             'github_releases' => ['repository' => ['required', 'regex:~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~', 'max:240']],
             'feed' => ['url' => ['required', 'string', 'max:500']],
-            'sitemap' => ['url' => ['required', 'string', 'max:500']],
+            'sitemap' => ['url' => ['required', 'string', 'max:500'], 'competitor' => ['sometimes', 'boolean']],
             'uptimerobot' => ['monitor_id' => ['required', 'regex:/^[0-9]+$/']],
             'azure_devops' => ['repository' => ['required', 'string', 'max:129', 'regex:~^[^/\\\\\x00-\x1F\x7F]{1,64}/[^/\\\\\x00-\x1F\x7F]{1,64}$~uD'],
                 'environments' => ['sometimes', 'array', 'list', 'max:'.self::MAX_ENVIRONMENTS], 'environments.*' => ['required', 'string', 'max:255', 'regex:/^[^\x00-\x1F\x7F,]+$/u']],
@@ -173,6 +173,14 @@ class ProviderCatalog
                 $clean['url'] = ContentUrl::normalize($clean['url']);
             } catch (ConnectorException $exception) {
                 throw ValidationException::withMessages(['config.url' => __($exception->getMessage())]);
+            }
+        }
+        if ($kind === 'sitemap') {
+            if (filter_var($clean['competitor'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                $clean['competitor'] = true;
+                unset($clean['convert_to_events']);
+            } else {
+                unset($clean['competitor']);
             }
         }
         if ($kind === 'bluesky' || $kind === 'mastodon') {
@@ -488,7 +496,7 @@ class ProviderCatalog
      */
     public static function identityHash(string $kind, array $config, string $timezone): string
     {
-        unset($config['days'], $config['limit'], $config['environments'], $config['convert_to_events']);
+        unset($config['days'], $config['limit'], $config['environments'], $config['convert_to_events'], $config['competitor']);
         ksort($config);
 
         return hash('sha256', json_encode([$kind, $config, $timezone], JSON_THROW_ON_ERROR));
@@ -521,6 +529,16 @@ class ProviderCatalog
         };
     }
 
+    /**
+     * Whether a data source follows a competitor's website instead of the project's own.
+     *
+     * @param  array<string, mixed>  $config
+     */
+    public static function competitor(string $kind, array $config): bool
+    {
+        return $kind === 'sitemap' && ($config['competitor'] ?? false) === true;
+    }
+
     public static function convertsValuesToEvents(string $kind): bool
     {
         return self::eventPreferenceOrigins($kind) !== [];
@@ -533,7 +551,8 @@ class ProviderCatalog
      */
     public static function importsEvents(array $config): bool
     {
-        return ($config['convert_to_events'] ?? true) !== false;
+        // A competitor's pages are not the project's events.
+        return ($config['convert_to_events'] ?? true) !== false && ($config['competitor'] ?? false) !== true;
     }
 
     /**
@@ -656,12 +675,19 @@ class ProviderCatalog
             return $config === null ? [...$website, ...$profile] : (GscConnector::isPlatform($config['site_url'] ?? null) ? $profile : $website);
         }
 
+        if ($kind === 'sitemap') {
+            $own = ['new_urls', 'published_urls'];
+            $competitor = ['competitor_new_urls', 'competitor_urls'];
+
+            return $config === null ? [...$own, ...$competitor] : (self::competitor($kind, $config) ? $competitor : $own);
+        }
+
         return match ($kind) {
             'paddle' => ['paddle_revenue', 'paddle_mrr', 'paddle_active_subscribers'],
             'stripe' => ['stripe_revenue', 'stripe_mrr', 'stripe_active_subscribers'],
             'prestashop' => ['store_revenue', 'store_orders'],
             'umami' => [...self::WEBSITE_METRICS, ...self::ENGAGEMENT_METRICS],
-            'plausible','matomo','ga4' => [...self::WEBSITE_METRICS, ...self::ENGAGEMENT_METRICS, 'conversions'],'bing' => ['impressions', 'clicks', 'indexed_pages'],'wporg' => ['downloads', 'active_installs', 'plugin_rating'],'feed' => ['published_items'],'sitemap' => ['new_urls', 'published_urls'],'github' => ['commits', 'prs_merged', 'loc_changed', 'open_issues', 'stars'],'github_releases' => ['release_downloads'],'bluesky','mastodon' => ['followers'],'uptimerobot' => ['monitor_status', 'uptime_24h', 'response_time_24h'],'azure_devops' => ['commits', 'prs_merged', 'pipeline_runs_succeeded', 'pipeline_runs_failed', 'open_issues'],'pagespeed' => ['lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'],default => []
+            'plausible','matomo','ga4' => [...self::WEBSITE_METRICS, ...self::ENGAGEMENT_METRICS, 'conversions'],'bing' => ['impressions', 'clicks', 'indexed_pages'],'wporg' => ['downloads', 'active_installs', 'plugin_rating'],'feed' => ['published_items'],'github' => ['commits', 'prs_merged', 'loc_changed', 'open_issues', 'stars'],'github_releases' => ['release_downloads'],'bluesky','mastodon' => ['followers'],'uptimerobot' => ['monitor_status', 'uptime_24h', 'response_time_24h'],'azure_devops' => ['commits', 'prs_merged', 'pipeline_runs_succeeded', 'pipeline_runs_failed', 'open_issues'],'pagespeed' => ['lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'],default => []
         };
     }
 }

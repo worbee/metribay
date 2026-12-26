@@ -166,6 +166,10 @@ final class SamplePortfolio
                 'https://driftwood.example/docs', 'https://driftwood.example/docs/install', 'https://driftwood.example/docs/states',
                 'https://driftwood.example/docs/guards', 'https://driftwood.example/docs/persist', 'https://driftwood.example/docs/react',
             ]),
+            $sources->competitor('flotsam.example', ['/', '/docs', '/pricing', '/blog', '/blog/why-flotsam', '/docs/install'], [
+                41 => ['/blog/flotsam-3'], 33 => ['/docs/migrate-from-driftwood'], 24 => ['/blog/state-charts-explained', '/docs/charts'],
+                12 => ['/compare/driftwood'], 5 => ['/blog/flotsam-3-1', '/docs/devtools'], 2 => ['/case-studies/harbour'],
+            ]),
             $sources->search('bing', 'https://driftwood.example/', ['site_url' => 'https://driftwood.example/', 'days' => 180],
                 fn (int $ago, CarbonImmutable $date): float => 520 * $shape($ago, $date), $queries,
                 ['coverage' => 0.55, 'indexed' => fn (int $ago): float => 140 + 4 * intdiv(18 * ($this->days - $ago), $this->days)]),

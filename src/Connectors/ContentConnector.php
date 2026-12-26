@@ -10,6 +10,8 @@ use GuzzleHttp\Psr7\UriResolver;
 /** Fetches one public XML document. Redirects are revalidated one hop at a time and never followed blindly. */
 abstract class ContentConnector extends AbstractConnector
 {
+    protected const TIMEOUT = 20;
+
     private const MAX_REDIRECTS = 3;
 
     /** Fails with a ConnectorException when the address does not return a document this connector can read. */
@@ -18,13 +20,13 @@ abstract class ContentConnector extends AbstractConnector
     /**
      * @return array{0: string, 1: string} Body and the final HTTPS address.
      */
-    protected function document(string $url, string $label): array
+    protected function document(string $url, string $label, int $timeout = self::TIMEOUT): array
     {
         $current = ContentUrl::normalize($url);
         for ($hop = 0; $hop <= self::MAX_REDIRECTS; $hop++) {
             $response = $this->http->request('GET', $current, ['headers' => [
                 'Accept' => 'application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9',
-            ]], 20, returnRedirect: true);
+            ]], $timeout, returnRedirect: true);
             if ($response->status() === 429) {
                 throw new ProviderRequestLimit;
             }

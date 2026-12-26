@@ -1183,6 +1183,13 @@
 .setup-progress { display: flex; flex-wrap: wrap; gap: .75rem 2rem; padding: 0; list-style: none; color: var(--text-muted); }
 .setup-progress li[aria-current] { color: var(--text); font-weight: 600; }
 .setup-body-wide { max-width: 900px; }
+.start-summary { display: grid; gap: .75rem; padding: 0; list-style: none; color: var(--text-secondary); }
+.start-summary li { display: flex; align-items: flex-start; gap: .6rem; }
+.start-summary svg { flex: none; width: 16px; height: 16px; margin-top: .15rem; }
+.start-summary strong { color: var(--text); font-weight: 600; }
+.competitor-page-list { display: grid; margin: .5rem 0 0; padding: 0; list-style: none; }
+.competitor-page-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem 1rem; padding: .5rem 0; border-top: 1px solid var(--border); font-size: 13px; }
+.competitor-page-list a { min-width: 0; overflow-wrap: anywhere; }
 .provider-filter { max-width: 340px; }
 .provider-group { padding-top: 1.75rem; border-top: 1px solid var(--border); }
 .provider-group > h3 { font-size: 16px; }

@@ -65,6 +65,7 @@ The overview (a menu) and the project page (the segmented control) share one per
 | Development | **Commits**, PRs merged, Lines changed, Open issues, GitHub stars, Pipeline runs succeeded / failed | GitHub, Azure DevOps |
 | Distribution | **Downloads**, Active installs, Plugin rating, Release downloads | WordPress.org, GitHub releases |
 | Content | **Items published**, New URLs detected, Published URLs | RSS / Atom, Sitemap |
+| Competitors | **New competitor pages**, Competitor pages, the ten newest pages | Sitemap of a competitor |
 | Reliability | **Monitor status** (status strip), Uptime, Response time | UptimeRobot |
 | Page speed | **Lab performance score**, lab LCP / CLS / TBT, real-user page and site LCP / INP / CLS | PageSpeed Insights |
 

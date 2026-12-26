@@ -198,7 +198,7 @@ class SettingsController
             $grown = $previousDays !== null && ProviderCatalog::historyDays($source->kind, $config) > $previousDays;
             $wasEnabled = $source->enabled;
             $eventsChanged = null;
-            if (ProviderCatalog::convertsValuesToEvents($source->kind) && $request->exists('convert_to_events')) {
+            if (ProviderCatalog::convertsValuesToEvents($source->kind) && ! $source->followsCompetitor() && $request->exists('convert_to_events')) {
                 $imports = $request->boolean('convert_to_events');
                 if ($imports !== ProviderCatalog::importsEvents($config)) {
                     $eventsChanged = $imports ? 'on' : 'off';

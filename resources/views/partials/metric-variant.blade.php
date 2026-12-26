@@ -48,7 +48,7 @@
         @if($snapshot && empty($observedInCaption))<span>{{ !empty($metric['observed_date']) ? __('Observed :date', ['date' => \Carbon\CarbonImmutable::parse($metric['observed_date'])->translatedFormat('j M')]) : __('Latest observation') }}</span>
         @elseif(!$snapshot && $known < $total)<span class="coverage-gap">{{ __(':known/:total days recorded', ['known' => $known, 'total' => $total]) }}</span>@endif
         @if(!empty($metric['context']['collection_start']))<span>{{ __('Collection window: :start – :end', ['start' => $metric['context']['collection_start'], 'end' => $metric['context']['collection_end']]) }}</span>@endif
-        @if(in_array($key, ['open_issues', 'release_downloads', 'published_urls', 'followers', 'stars', 'active_installs', 'plugin_rating'], true))<span>{{ __('Daily snapshots · no historical backfill') }}</span>@endif
+        @if(in_array($key, ['open_issues', 'release_downloads', 'published_urls', 'competitor_urls', 'followers', 'stars', 'active_installs', 'plugin_rating'], true))<span>{{ __('Daily snapshots · no historical backfill') }}</span>@endif
         @if($key === 'active_installs')<span>{{ __('Rounded down by WordPress.org') }}</span>@endif
         @if(in_array($key, ['ai_impressions', 'ai_clicks'], true))<span class="metric-note">{{ __('AI Overviews and AI Mode, already counted in the site’s totals. Reported since :date.', ['date' => \Carbon\CarbonImmutable::parse(\Metribay\Core\Connectors\GscConnector::AI_SINCE)->translatedFormat('j M Y')]) }}</span>@endif
         @if(in_array($key, ['profile_impressions', 'profile_clicks'], true))<span class="metric-note">{{ __('From Google to the profile, not to the website') }}</span>@endif

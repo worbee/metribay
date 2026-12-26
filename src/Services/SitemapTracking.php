@@ -45,12 +45,13 @@ final class SitemapTracking
         if ($baseline) {
             $source->forceFill(['sitemap_baselined_at' => $now])->save();
         }
+        $metric = $source->followsCompetitor() ? 'competitor_new_urls' : 'new_urls';
         // Recorded detection days become final after midnight; unobserved days remain gaps.
-        DailyMetric::query()->where('source_id', $source->id)->where('metric', 'new_urls')
+        DailyMetric::query()->where('source_id', $source->id)->where('metric', $metric)
             ->whereDate('date', '<', $now->toDateString())->whereDate('date', '>', $source->sitemap_baselined_at->toDateString())->update(['is_partial' => false]);
         $count = SitemapUrl::query()->where('source_id', $source->id)->where('is_baseline', false)
             ->where('first_seen_at', '>=', $now->startOfDay())->where('first_seen_at', '<', $now->startOfDay()->addDay())->count();
 
-        return ['metric' => 'new_urls', 'date' => $now->toDateString(), 'value' => (float) $count, 'is_partial' => true];
+        return ['metric' => $metric, 'date' => $now->toDateString(), 'value' => (float) $count, 'is_partial' => true];
     }
 }

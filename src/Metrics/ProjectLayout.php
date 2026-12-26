@@ -26,11 +26,12 @@ final class ProjectLayout
         'development' => ['commits', 'prs_merged', 'loc_changed', 'pipeline_runs_succeeded', 'pipeline_runs_failed', 'open_issues', 'stars'],
         'distribution' => ['downloads', 'active_installs', 'plugin_rating', 'release_downloads'],
         'content' => ['published_items', 'new_urls', 'published_urls'],
+        'competitors' => ['competitor_new_urls', 'competitor_urls'],
         'reliability' => ['monitor_status', 'uptime_24h', 'response_time_24h'],
         'page_speed' => ['lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'],
     ];
 
-    public const TITLES = ['revenue' => 'Revenue', 'audience' => 'Audience', 'conversions' => 'Conversions', 'product' => 'Product', 'social' => 'Social', 'search' => 'Search', 'development' => 'Development', 'distribution' => 'Distribution', 'content' => 'Content', 'reliability' => 'Reliability', 'page_speed' => 'Page speed'];
+    public const TITLES = ['revenue' => 'Revenue', 'audience' => 'Audience', 'conversions' => 'Conversions', 'product' => 'Product', 'social' => 'Social', 'search' => 'Search', 'development' => 'Development', 'distribution' => 'Distribution', 'content' => 'Content', 'competitors' => 'Competitors', 'reliability' => 'Reliability', 'page_speed' => 'Page speed'];
 
     /** Overview columns and the group each one summarises. */
     public const SUMMARY = ['traffic' => 'audience', 'followers' => 'social', 'search' => 'search', 'development' => 'development', 'issues' => 'development', 'downloads' => 'distribution', 'release_downloads' => 'distribution', 'content' => 'content', 'new_urls' => 'content', 'published_urls' => 'content', 'uptime' => 'reliability', 'speed' => 'page_speed'];
@@ -46,7 +47,7 @@ final class ProjectLayout
     public const GROUP_BLOCKS = ['audience' => ['acquisition', 'locations'], 'conversions' => ['goals'], 'search' => [SearchBreakdowns::BLOCK]];
 
     /** Changes of these are never coloured. */
-    public const NEUTRAL = ['loc_changed'];
+    public const NEUTRAL = ['loc_changed', 'competitor_new_urls', 'competitor_urls'];
 
     /** Snapshot counts shown as number tiles rather than charts. */
     public const NUMBER_TILES = ['open_issues', 'active_installs', 'plugin_rating'];

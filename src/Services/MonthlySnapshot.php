@@ -37,7 +37,7 @@ final class MonthlySnapshot
     public const OMITTED = ['bounces', 'visit_duration', 'monitor_status'];
 
     /** Metrics whose days exist only when something happened (a post, a new URL): a missing day is not a gap in collection. */
-    private const SPARSE = ['published_items', 'new_urls'];
+    private const SPARSE = ['published_items', 'new_urls', 'competitor_new_urls'];
 
     /** Daily metrics compared around an event: the week before it against the week from it. */
     private const SHIFT_KEYS = ['paddle_revenue', 'stripe_revenue', 'store_revenue', 'store_orders', 'conversions', 'key_events', 'visits', 'pageviews', 'clicks', 'impressions', 'downloads', 'followers', 'response_time_24h', 'lab_score', 'lab_lcp', 'lab_tbt'];

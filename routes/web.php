@@ -12,6 +12,7 @@ use Metribay\Core\Http\Controllers\ProjectFaviconController;
 use Metribay\Core\Http\Controllers\ProjectViewController;
 use Metribay\Core\Http\Controllers\SettingsController;
 use Metribay\Core\Http\Controllers\SourceSetupController;
+use Metribay\Core\Http\Controllers\WebsiteStartController;
 use Metribay\Core\Http\Middleware\UseWorkspace;
 
 Route::middleware(['web', 'throttle:20,1'])->post('/locale', LocaleController::class)->name('metribay.locale');
@@ -26,6 +27,8 @@ Route::middleware(['web', 'auth', 'auth.session', 'verified'])->group(function (
         Route::get('/', [DashboardController::class, 'index'])->name('metribay.dashboard');
         Route::get('/projects/new', [ProjectController::class, 'create'])->name('metribay.projects.create');
         Route::get('/projects/{project}', [DashboardController::class, 'project'])->name('metribay.projects.show');
+        Route::get('/projects/{project}/competitor', [WebsiteStartController::class, 'competitor'])->name('metribay.projects.competitor');
+        Route::post('/projects/{project}/competitor', [WebsiteStartController::class, 'follow'])->middleware('throttle:10,1')->block(30, 10)->name('metribay.projects.competitor.store');
         Route::get('/projects/{project}/reports/{month?}', [MonthlyReportController::class, 'show'])->where('month', '[0-9]{4}-[0-9]{2}')->name('metribay.projects.report');
         Route::get('/projects/{project}/favicon', ProjectFaviconController::class)->name('metribay.projects.favicon');
         Route::get('/projects/{project}/settings', [ProjectController::class, 'edit'])->name('metribay.projects.edit');
@@ -35,6 +38,7 @@ Route::middleware(['web', 'auth', 'auth.session', 'verified'])->group(function (
         Route::post('/sources/setup', [SourceSetupController::class, 'update'])->middleware('throttle:30,1')->block(10, 10)->name('metribay.sources.setup');
         Route::get('/settings', [SettingsController::class, 'index'])->name('metribay.settings');
         Route::post('/projects', [ProjectController::class, 'store'])->name('metribay.projects.store');
+        Route::post('/projects/start', [WebsiteStartController::class, 'store'])->middleware('throttle:10,1')->block(30, 10)->name('metribay.projects.start');
         Route::patch('/projects/{project}', [ProjectController::class, 'update'])->name('metribay.projects.update');
         Route::patch('/projects/{project}/unusual-days', [ProjectController::class, 'floors'])->name('metribay.projects.floors');
         Route::post('/projects/{project}/move', [ProjectController::class, 'move'])->middleware('throttle:10,1')->name('metribay.projects.move');

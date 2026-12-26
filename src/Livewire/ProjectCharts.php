@@ -21,8 +21,10 @@ use Metribay\Core\Models\ProjectLayoutItem;
 use Metribay\Core\Models\ProjectView;
 use Metribay\Core\Models\Workspace;
 use Metribay\Core\Services\AudienceBreakdowns;
+use Metribay\Core\Services\CompetitorPages;
 use Metribay\Core\Services\DashboardData;
 use Metribay\Core\Services\ManagedSource;
+use Metribay\Core\Services\ManagedSourceOffer;
 use Metribay\Core\Services\ProviderCatalog;
 use Metribay\Core\Services\SearchBreakdowns;
 use Metribay\Core\Services\SearchQueries;
@@ -312,6 +314,8 @@ class ProjectCharts extends Component
                 $statusSources[] = ['status' => $item->status, 'label' => $item->label, 'attention_anchor' => $item->anchor !== '' ? $item->anchor : 'managed-source-'.$item->key,
                     'attention_group' => $item->group, 'last_success_timestamp' => $item->lastSuccess?->getTimestamp()];
             }
+            $competitorGroup = in_array('competitors', $visibleGroups ?? $presentKeys, true) && $projectView !== 'overview';
+            $mayEdit = app(WorkspaceAccess::class)->allows(auth()->user(), $workspace, 'edit') && ! $project->archived;
             $statuses = array_count_values(array_column($statusSources, 'status'));
             $lastSync = max([0, ...array_filter(array_column($statusSources, 'last_success_timestamp'))]);
 
@@ -323,6 +327,9 @@ class ProjectCharts extends Component
                 'viewQuery' => ProjectViews::linkQuery($resolved), 'offViewSources' => $offViewSources, 'visibleGroups' => $visibleGroups,
                 'matchGroups' => $projectView === 'custom' ? implode(',', $resolved['groups']) : '',
                 'projectSearchView' => $searchView,
+                'competitorPages' => $competitorGroup ? app(CompetitorPages::class)->newest($sources) : [],
+                // Hosts that track search positions can compare them with a competitor's.
+                'competitorOffers' => $competitorGroup && $mayEdit ? array_values(array_filter(app(ManagedSources::class)->offers($workspace, $project), fn (ManagedSourceOffer $offer): bool => $offer->group === 'search' && ! $offer->added)) : [],
                 'showProjectSearch' => $projectView === 'metrics' || in_array('search', $resolved['groups'], true),
                 'customising' => $this->customising, 'mayCustomise' => $projectView === 'metrics' && $this->mayCustomise(),
                 'savedViews' => ProjectView::query()->where('project_id', $project->id)->orderBy('position')->get()->map(fn (ProjectView $view): array => ['id' => $view->view_key, 'name' => $view->name, 'groups' => $view->groups])->all(),

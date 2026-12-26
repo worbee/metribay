@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Start a project with just a website address.** **Add project** asks for the address and needs no other account. Metribay finds the sitemap (from `robots.txt`, then the usual places), adds it, and adds page speed when the host runs the PageSpeed key. The sitemap's events start off, so a new project doesn't open with hundreds of them; turn them on in **Manage data source**. It keeps the host the site answers on, with or without `www.`, because Google's field data belongs to that address. Creating a project by name is still there, one click below.
+- **Follow a competitor.** The next step asks for one competitor's website and follows its sitemap: how many pages they add, when, and links to the ten newest. A new **Competitors** group shows it. The pages have metrics of their own (`competitor_new_urls`, `competitor_urls`), never become events, and stay out of the project's content totals and the report's summary. The page is also linked from sitemap setup and from a new suggestion on the project index.
+- **A sitemap that is too large says so**, during setup when Metribay can tell, and otherwise on the project page (`SitemapTooLarge`). Before, it showed only `ConnectorException`.
+- The sample portfolio follows a competitor of Driftwood.
+- For hosts: `SourceSetupPersistence::persistProject()` wraps a new project together with its first data sources; override it if you enforce quotas in `persist()`. New routes `metribay.projects.start`, `metribay.projects.competitor` and `metribay.projects.competitor.store`. The setup lookup may take up to about 25 seconds, so web request timeouts must allow that.
+- 35 new strings and one removed, in all twelve languages. No migration. Hosts must publish the new assets.
+
 ## 2.5.1 — 2026-12-26
 
 - **A lost Search Console verification says so.** When Google no longer lists the connected account as a verified user of the property, the project page, the project settings and **Check provider access** now say that and what to do. Before, they showed only `ConnectorException` or a general message.

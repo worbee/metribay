@@ -8,11 +8,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Metribay\Core\Contracts\Entitlements;
 use Metribay\Core\Contracts\ManagedSources;
+use Metribay\Core\Contracts\PageSpeedCredentials;
 use Metribay\Core\Contracts\WorkspaceAccess;
 use Metribay\Core\Metrics\MetricRegistry;
 use Metribay\Core\Metrics\UnusualDays;
@@ -39,20 +39,16 @@ class ProjectController
     {
         $this->authorize($request);
 
-        return view('metribay::project-create');
+        $pageSpeed = app(PageSpeedCredentials::class);
+
+        return view('metribay::project-create', ['pageSpeed' => $pageSpeed->managed() && $pageSpeed->available()]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $this->authorize($request);
         $values = $this->values($request);
-        $slug = substr(Str::slug($values['name']) ?: 'project', 0, 85);
-        $candidate = $slug;
-        $i = 2;
-        while (Project::query()->where('slug', $candidate)->exists()) {
-            $candidate = $slug.'-'.$i++;
-        }
-        $project = Project::create($values + ['slug' => $candidate]);
+        $project = Project::create($values + ['slug' => ProjectConfiguration::slug($values['name'])]);
 
         return redirect()->route('metribay.sources.create', ['workspace' => app(WorkspaceContext::class)->current()->slug, 'project' => $project->id])
             ->with('status', __('Project created. Add a data source to start collecting metrics.'));

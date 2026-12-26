@@ -1,4 +1,5 @@
 <form class="form-stack" method="POST" action="{{ route('metribay.sources.setup', $workspace->slug) }}">@csrf @include('metribay::partials/setup-context')<input type="hidden" name="action" value="manual"><input type="hidden" name="timezone" value="UTC">
 <div class="field"><label for="content-url">{{ $draft['kind'] === 'sitemap' ? __('Sitemap URL') : __('Feed URL') }}</label><input id="content-url" name="resource_id" type="url" inputmode="url" maxlength="500" required value="{{ old('resource_id') }}" placeholder="https://example.com/{{ $draft['kind'] === 'sitemap' ? 'sitemap.xml' : 'feed' }}">
-<p class="field-hint">{{ $draft['kind'] === 'sitemap' ? __('The public HTTPS address of a sitemap or a sitemap index.') : __('The public HTTPS address of an RSS or Atom feed.') }}</p></div>
+<p class="field-hint">{{ $draft['kind'] === 'sitemap' ? __('The public HTTPS address of a sitemap or a sitemap index.') : __('The public HTTPS address of an RSS or Atom feed.') }}</p>
+@if($draft['kind'] === 'sitemap')<p class="field-hint">{{ __('Is it a competitor’s website?') }} <a class="text-link" href="{{ route('metribay.projects.competitor', ['workspace'=>$workspace->slug,'project'=>$project->id]) }}">{{ __('Follow a competitor') }} →</a></p>@endif</div>
 <div><button class="button button-primary">{{ __('Continue') }} →</button></div></form>

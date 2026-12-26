@@ -29,13 +29,14 @@
             @if(($customising ?? false) && ($group['hidden_charts'] ?? []))
             <p class="hidden-chart-list"><span>{{ __('Hidden:') }}</span>@foreach($group['hidden_charts'] as $hiddenChart)<button type="button" class="button button-secondary button-small" wire:click="showChart('{{ $hiddenChart['key'] }}')" aria-label="{{ __('Show :chart chart', ['chart' => $hiddenChart['label']]) }}">+ {{ $hiddenChart['label'] }}</button>@endforeach</p>
             @endif
-            <p class="group-sources">@foreach($group['sources'] as $source)@if(!$loop->first)<span aria-hidden="true">·</span>@endif<span class="group-source" id="source-{{ $source['id'] }}" title="{{ $source['label'] }} · {{ $source['reporting_timezone'] ?? __('Data source reporting timezone') }}@if($source['last_success_at']) · {{ __('Synced :time', ['time' => $source['last_success_at']]) }}@endif">{{ $providerNames[$source['kind']] ?? $source['kind'] }}@if($multiple && $group['key'] !== 'page_speed') · {{ $source['label'] }}@endif @if(!$source['enabled'])<span class="quiet-tag">{{ __('Paused') }}</span>@elseif($source['status'] === 'pending')<span class="quiet-tag">{{ __('Importing') }}</span>@elseif($source['status'] === 'failed')<span class="quiet-tag is-warning">{{ __('Needs attention') }}</span>@endif</span>@endforeach</p>
+            <p class="group-sources">@foreach($group['sources'] as $source)@if(!$loop->first)<span aria-hidden="true">·</span>@endif<span class="group-source" id="source-{{ $source['id'] }}" title="{{ $source['label'] }} · {{ $source['reporting_timezone'] ?? __('Data source reporting timezone') }}@if($source['last_success_at']) · {{ __('Synced :time', ['time' => $source['last_success_at']]) }}@endif">@if($group['key'] === 'competitors'){{ $source['label'] }}@else{{ $providerNames[$source['kind']] ?? $source['kind'] }}@if($multiple && $group['key'] !== 'page_speed') · {{ $source['label'] }}@endif @endif @if(!$source['enabled'])<span class="quiet-tag">{{ __('Paused') }}</span>@elseif($source['status'] === 'pending')<span class="quiet-tag">{{ __('Importing') }}</span>@elseif($source['status'] === 'failed')<span class="quiet-tag is-warning">{{ __('Needs attention') }}</span>@endif</span>@endforeach</p>
             @if($compact)
             @if($group['lines'])@include('metribay::partials/metric-lines', ['items' => $group['lines'], 'kind' => 'empty', 'inline' => true])@endif
             @if($zeros)@include('metribay::partials/metric-lines', ['items' => $zeros, 'kind' => 'zero', 'inline' => true])@endif
             @endif
             @if($group['key'] === 'revenue' && !$compact && collect($group['sources'])->contains('kind', 'stripe'))<p class="field-hint">{{ __('Stripe: net revenue is after processing fees and includes tax, before refunds and disputes. MRR and subscribers start on the day you connected the account.') }}</p>@endif
             @if($group['key'] === 'revenue' && !$compact && collect($group['sources'])->contains('kind', 'paddle'))<p class="field-hint">{{ __('Whole Paddle account. Net revenue is after tax and fees, before refunds and chargebacks.') }}</p>@endif
+            @if($group['key'] === 'competitors')@foreach($competitorOffers ?? [] as $offer)<p class="field-hint">{{ __('Want to compare Google positions too?') }} <a class="text-link" href="{{ $offer->url }}">{{ $offer->label }} →</a></p>@endforeach @endif
         </div>
     </header>
     @foreach($group['sources'] as $source)@include('metribay::partials/source-notice', ['source' => $source, 'providerName' => $providerNames[$source['kind']] ?? $source['kind']])@endforeach
@@ -51,6 +52,7 @@
             @foreach($group['cards'] as $card)
                 @include($card['size'] === 'strip' ? 'metribay::partials/metric-strip' : 'metribay::partials/metric', ['card' => $card, 'groupKey' => $group['key'], 'first' => $loop->first, 'last' => $loop->last])
             @endforeach
+            @if($group['key'] === 'competitors' && !$compact)@include('metribay::partials/competitor-pages')@endif
             @if($group['queries'])@include('metribay::partials/search-queries', ['group' => $group])@endif
             @foreach($group['blocks'] ?? [] as $block)@include($block['key'] === \Metribay\Core\Services\SearchBreakdowns::BLOCK ? 'metribay::partials/search-breakdowns' : 'metribay::partials/breakdowns', ['group' => $group, 'block' => $block])@endforeach
             @if($zeros)@include('metribay::partials/metric-lines', ['items' => $zeros, 'kind' => 'zero', 'groupKey' => $group['key']])@endif

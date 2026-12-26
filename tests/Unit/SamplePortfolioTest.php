@@ -67,6 +67,10 @@ class SamplePortfolioTest extends TestCase
             $this->assertStringEndsWith('.example', $project->domain);
             foreach ($project->sources as $source) {
                 foreach ($source->collections as $collection) {
+                    // The store counts a competitor's new pages itself, from the catalog of each day.
+                    if (ProviderCatalog::competitor($source->kind, $source->config) && $collection['result']->sitemapUrls !== null) {
+                        $metrics[$source->kind]['competitor_new_urls'] = true;
+                    }
                     foreach ($collection['result']->daily as $row) {
                         $metrics[$source->kind][$row['metric']] = true;
                     }

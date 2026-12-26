@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 use Metribay\Core\Connectors\GscConnector;
 use Metribay\Core\Models\Concerns\BelongsToWorkspace;
+use Metribay\Core\Services\ProviderCatalog;
 
 class Source extends Model
 {
@@ -28,6 +29,12 @@ class Source extends Model
         return $this->last_success_at === null
             && ! DB::table('daily_metrics')->where('source_id', $this->id)->exists()
             && ! DB::table('period_metrics')->where('source_id', $this->id)->exists();
+    }
+
+    /** A competitor's sitemap: its pages are never the project's own. */
+    public function followsCompetitor(): bool
+    {
+        return ProviderCatalog::competitor($this->kind, $this->config ?? []);
     }
 
     /** A Search Console property of a YouTube, Instagram, TikTok or X profile rather than a website. */
