@@ -373,6 +373,15 @@ class ProjectFindingsTest extends TestCase
         $this->assertStringContainsString('Connect UptimeRobot, Search Console or an analytics source with channels', $report['notes'][0]);
     }
 
+    public function test_a_social_profile_in_search_console_is_not_checked_as_the_website(): void
+    {
+        $source = $this->source('gsc', 'YouTube · example');
+        $report = $this->findings([$this->gsc($source, ['metric_keys' => ['profile_impressions', 'profile_clicks']])]);
+        $this->assertFalse($report['checked']);
+        $this->assertSame([], $report['findings']);
+        $this->assertStringContainsString('Connect UptimeRobot, Search Console', $report['notes'][0]);
+    }
+
     /**
      * Visits per channel for the 21 days before 9 Nov, with today partial. $days overrides whole dates.
      *

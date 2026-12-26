@@ -92,6 +92,17 @@ class ResourceDiscoveryTest extends FixtureTestCase
         $this->assertSame(['id' => 'sc-domain:example.com', 'name' => 'sc-domain:example.com', 'domain' => 'example.com', 'timezone' => 'America/Los_Angeles'], $rows[0]);
     }
 
+    public function test_search_console_social_profiles_are_named_by_platform_and_handle(): void
+    {
+        Http::fakeSequence()->push(['access_token' => 'token'])->push(['siteEntry' => [
+            ['siteUrl' => 'sc-creator-profile:youtube.com/channel/synthetic', 'permissionLevel' => 'siteOwner', 'platformProperty' => ['platform' => 'youtube', 'handle' => 'example']],
+            ['siteUrl' => 'sc-creator-profile:x.com/example', 'permissionLevel' => 'siteOwner'],
+        ]]);
+        $rows = (new ResourceDiscovery($this->http()))->discover('gsc', $this->googleCredentials());
+        $this->assertSame([['sc-creator-profile:youtube.com/channel/synthetic', 'YouTube · example', ''], ['sc-creator-profile:x.com/example', 'X · example', '']],
+            array_map(fn (array $row): array => [$row['id'], $row['name'], $row['domain'] ?? ''], $rows));
+    }
+
     public function test_analytics_lists_without_fetching_metadata_for_every_property(): void
     {
         Http::fakeSequence()->push(['access_token' => 'fixture', 'expires_in' => 3600])->push(['accountSummaries' => [['propertySummaries' => array_fill(0, 100, ['property' => 'properties/123', 'displayName' => 'Example'])]]]);

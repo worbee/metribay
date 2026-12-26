@@ -25,6 +25,8 @@ final readonly class CollectionResult
      * @param  list<string>  $breakdownDimensions  Dimensions read completely: their stored rows are replaced by $breakdowns. Other dimensions stay as they are.
      * @param  array<string, string>  $breakdownErrors  Safe messages of dimensions or channel days that could not be read, for the log.
      * @param  list<array{dimension: string, month: string, start_date: string, end_date: string, is_partial: bool, rows: list<array{item: string, visits: float|null, visitors: float|null, conversions: float|null}>}>  $breakdownMonths  Complete calendar months to archive once.
+     * @param  list<array{dimension: string, days: int, previous: bool, start_date: string, end_date: string, item: string, clicks: float, impressions: float, position: float|null, is_partial: bool}>  $searchLists  Top pages, countries and devices of a search engine.
+     * @param  list<string>  $searchDimensions  Dimensions read completely: their stored rows are replaced by $searchLists. Other dimensions stay as they are.
      */
     public function __construct(
         public array $daily = [],
@@ -40,5 +42,7 @@ final readonly class CollectionResult
         public array $breakdownDimensions = [],
         public array $breakdownErrors = [],
         public array $breakdownMonths = [],
+        public array $searchLists = [],
+        public array $searchDimensions = [],
     ) {}
 }

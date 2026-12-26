@@ -26,7 +26,7 @@ final class ProviderConnectorsTest extends FixtureTestCase
     public function test_wordpress_verifies_slug_then_preserves_zeros_and_gaps_and_marks_today_partial(): void
     {
         Http::fake([
-            'api.wordpress.org/plugins/info/*' => Http::response(['slug' => 'example-plugin']),
+            'api.wordpress.org/plugins/info/*' => Http::response(['slug' => 'example-plugin', 'rating' => 0, 'num_ratings' => 0]),
             'api.wordpress.org/stats/*' => Http::response(['2026-10-23' => '0', '2026-10-25' => 12]),
         ]);
         $result = (new WpOrgConnector($this->http()))->collect(new SourceConfiguration('wporg', ['slug' => 'example-plugin', 'days' => 3]), [], $this->now());
@@ -35,6 +35,18 @@ final class ProviderConnectorsTest extends FixtureTestCase
         $this->assertSame([], $this->valuesOn($result->daily, '2026-10-24'));
         $this->assertTrue($result->daily[1]['is_partial']);
         Http::assertSentCount(2);
+    }
+
+    public function test_wordpress_snapshots_active_installs_and_the_rating_in_stars(): void
+    {
+        Http::fake([
+            'api.wordpress.org/plugins/info/*' => Http::response(['slug' => 'example-plugin', 'active_installs' => 5000000, 'rating' => 94, 'num_ratings' => 12]),
+            'api.wordpress.org/stats/*' => Http::response(['2026-10-24' => 9]),
+        ]);
+        $result = (new WpOrgConnector($this->http()))->collect(new SourceConfiguration('wporg', ['slug' => 'example-plugin']), [], $this->now());
+        $this->assertSame(['active_installs' => 5000000.0, 'plugin_rating' => 4.7], $this->valuesOn($result->daily, '2026-10-25'));
+        $this->assertSame(['2026-10-25' => ['active_installs', 'plugin_rating']], $result->replaceDailyDates);
+        Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'fields=active_installs'));
     }
 
     public function test_wordpress_documented_limit_config_controls_the_outbound_history_window(): void
@@ -125,6 +137,41 @@ final class ProviderConnectorsTest extends FixtureTestCase
         // The previous four weeks contain week five; only queries of the current window are compared.
         $this->assertSame(2.0, $find(30, true, 'metribay')['clicks']);
         $this->assertNull($find(30, true, 'dashboard'));
+    }
+
+    public function test_bing_reads_top_pages_only_when_lists_are_due_and_keeps_the_rest_when_pages_fail(): void
+    {
+        $week = '/Date('.CarbonImmutable::parse('2026-10-19')->getTimestampMs().')/';
+        $before = '/Date('.CarbonImmutable::parse('2026-10-12')->getTimestampMs().')/';
+        $long = 'https://example.com/'.str_repeat('a', 1000);
+        $status = 200;
+        Http::fake([
+            '*GetRankAndTrafficStats*' => Http::response(['d' => [['Date' => $week, 'Impressions' => 10, 'Clicks' => 2]]]),
+            '*GetCrawlStats*' => Http::response(['d' => []]),
+            '*GetQueryStats*' => Http::response(['d' => []]),
+            '*GetPageStats*' => function () use ($week, $before, $long, &$status) {
+                return Http::response(['d' => [
+                    ['Query' => 'https://example.com/a', 'Date' => $week, 'Impressions' => 20, 'Clicks' => 2, 'AvgImpressionPosition' => 3],
+                    ['Query' => 'https://example.com/a', 'Date' => $before, 'Impressions' => 10, 'Clicks' => 1, 'AvgImpressionPosition' => 5],
+                    ['Query' => $long, 'Date' => $week, 'Impressions' => 5, 'Clicks' => 1, 'AvgImpressionPosition' => 1],
+                ]], $status);
+            },
+        ]);
+        $collect = fn (bool $lists) => (new BingConnector($this->http()))->collect(new SourceConfiguration('bing', ['site_url' => 'https://example.com'], breakdownLists: $lists), ['api_key' => 'synthetic-secret'], $this->now());
+
+        $result = $collect(true);
+        $this->assertSame(['page'], $result->searchDimensions);
+        $weekly = array_values(array_filter($result->searchLists, fn (array $row): bool => $row['days'] === 7));
+        $this->assertSame([['https://example.com/a', false, 2.0, 3.0], ['https://example.com/a', true, 1.0, 5.0]], array_map(fn (array $row): array => [$row['item'], $row['previous'], $row['clicks'], $row['position']], $weekly));
+
+        $status = 500;
+        $failed = $collect(true);
+        $this->assertSame([], $failed->searchDimensions);
+        $this->assertArrayHasKey('page', $failed->breakdownErrors);
+        $this->assertNotSame([], $failed->daily);
+
+        $skipped = $collect(false);
+        $this->assertSame([[], []], [$skipped->searchDimensions, $skipped->breakdownErrors]);
     }
 
     public function test_bing_archives_complete_months_by_the_date_of_each_week(): void
@@ -562,14 +609,16 @@ final class ProviderConnectorsTest extends FixtureTestCase
             ]]);
         });
         $result = (new GscConnector($this->http()))->collect(new SourceConfiguration('gsc', ['site_url' => 'sc-domain:example.com', 'days' => 1], 'America/Los_Angeles'), $this->googleCredentials(), $this->now()->setTime(1, 0));
-        $this->assertCount(4, $result->daily);
-        $this->assertSame(['clicks' => 0.0, 'impressions' => 0.0], $this->valuesOn($result->daily, '2026-10-22'));
+        $this->assertCount(8, $result->daily);
+        $this->assertSame(['ai_clicks' => 0.0, 'ai_impressions' => 0.0, 'clicks' => 0.0, 'impressions' => 0.0], $this->valuesOn($result->daily, '2026-10-22'));
         $this->assertSame([], $this->valuesOn($result->daily, '2026-10-23'));
         $this->assertFalse($result->daily[0]['is_partial']);
         $this->assertTrue($result->daily[2]['is_partial']);
         // Three query windows ending on the latest reported date; no previous window is read when nothing ranked.
         // Four complete months (newest first, up to the last final date) are archived per collection.
-        Http::assertSentCount(11);
+        // One request reads Google's AI features; no top lists are due.
+        Http::assertSentCount(12);
+        $this->assertSame([], $result->searchDimensions);
         $this->assertSame([], $result->queries);
         $this->assertSame(['2026-09-01', '2026-08-01', '2026-07-01', '2026-06-01'], array_column($result->queryMonths, 'month'));
         $this->assertSame([], $result->queryMonths[0]['rows']);
@@ -640,6 +689,101 @@ final class ProviderConnectorsTest extends FixtureTestCase
         // Only queries of the current window are kept from the window before.
         $this->assertSame(['metribay'], $rows->where('days', 30)->where('previous', true)->pluck('query')->all());
         $this->assertSame(6.1, $rows->first(fn (array $row): bool => $row['days'] === 30 && $row['previous'])['position']);
+    }
+
+    /** @param  callable(Request): mixed  $answer */
+    private function fakeSearchConsole(string $property, callable $answer): void
+    {
+        Http::fake(function (Request $request) use ($property, $answer) {
+            if (str_contains($request->url(), '/token')) {
+                return Http::response(['access_token' => 'token']);
+            }
+            if (str_ends_with($request->url(), '/sites')) {
+                return Http::response(['siteEntry' => [['siteUrl' => $property, 'permissionLevel' => 'siteOwner']]]);
+            }
+
+            return $answer($request);
+        });
+    }
+
+    public function test_gsc_reads_the_whole_window_of_ai_features_once_and_never_before_google_reported_them(): void
+    {
+        $starts = [];
+        $this->fakeSearchConsole('sc-domain:example.com', function (Request $request) use (&$starts) {
+            if (($request->data()['scope'] ?? null) === 'generativeAi') {
+                $starts[] = $request['startDate'];
+
+                return Http::response(['rows' => [['keys' => ['2026-10-22'], 'impressions' => 7, 'clicks' => 0]]]);
+            }
+
+            return Http::response($request['dimensions'] === ['date'] ? ['rows' => [['keys' => ['2026-10-22'], 'impressions' => 40, 'clicks' => 4]]] : []);
+        });
+        $collect = fn (int $days, array $stored) => (new GscConnector($this->http()))->collect(new SourceConfiguration('gsc', ['site_url' => 'sc-domain:example.com', 'days' => $days], 'America/Los_Angeles',
+            $this->now()->subDays(6), storedMetrics: $stored), $this->googleCredentials(), $this->now());
+
+        $result = $collect(30, []);
+        $this->assertSame(['ai_clicks' => 0.0, 'ai_impressions' => 7.0, 'clicks' => 4.0, 'impressions' => 40.0], $this->valuesOn($result->daily, '2026-10-22'));
+        $collect(486, []);
+        $collect(486, ['ai_impressions']);
+        $this->assertSame('2026-09-26', $starts[0]);
+        $this->assertSame(GscConnector::AI_SINCE, $starts[1]);
+        $this->assertGreaterThan('2026-10-10', $starts[2]);
+    }
+
+    public function test_gsc_reads_pages_countries_and_devices_when_due_with_names_metribay_uses_elsewhere(): void
+    {
+        $this->fakeSearchConsole('sc-domain:example.com', function (Request $request) {
+            $current = $request['endDate'] === '2026-10-22';
+
+            return Http::response(['rows' => match ($request['dimensions']) {
+                ['date'] => [['keys' => ['2026-10-22'], 'impressions' => 40, 'clicks' => 4]],
+                ['page'] => $current ? [['keys' => ['https://example.com/a'], 'clicks' => 3, 'impressions' => 30, 'position' => 2.0], ['keys' => ['https://example.com/'.str_repeat('x', 1000)], 'clicks' => 1, 'impressions' => 2, 'position' => 1.0]]
+                    : [['keys' => ['https://example.com/a'], 'clicks' => 1, 'impressions' => 9, 'position' => 6.0], ['keys' => ['https://example.com/gone'], 'clicks' => 9, 'impressions' => 90, 'position' => 1.0]],
+                ['country'] => $current ? [['keys' => ['esp'], 'clicks' => 2, 'impressions' => 20, 'position' => 3.0], ['keys' => ['xkx'], 'clicks' => 1, 'impressions' => 5, 'position' => 4.0], ['keys' => ['zzz'], 'clicks' => 0, 'impressions' => 1, 'position' => 9.0]] : [],
+                ['device'] => $current ? [['keys' => ['MOBILE'], 'clicks' => 3, 'impressions' => 30, 'position' => 3.0], ['keys' => ['DESKTOP'], 'clicks' => 1, 'impressions' => 10, 'position' => 5.0]] : [],
+                default => [],
+            }]);
+        });
+        $result = (new GscConnector($this->http()))->collect(new SourceConfiguration('gsc', ['site_url' => 'sc-domain:example.com'], 'America/Los_Angeles', breakdownLists: true), $this->googleCredentials(), $this->now());
+
+        $this->assertSame(['page', 'country', 'device'], $result->searchDimensions);
+        $items = fn (string $dimension, bool $previous): array => collect($result->searchLists)->where('dimension', $dimension)->where('days', 30)->where('previous', $previous)->pluck('clicks', 'item')->all();
+        // An address that is too long to store is left out; the window before keeps only pages of the current one.
+        $this->assertSame(['https://example.com/a' => 3.0], $items('page', false));
+        $this->assertSame(['https://example.com/a' => 1.0], $items('page', true));
+        $this->assertSame(['ES' => 2.0, 'XK' => 1.0, 'unknown' => 0.0], $items('country', false));
+        $this->assertSame(['mobile' => 3.0, 'desktop' => 1.0], $items('device', false));
+        $row = collect($result->searchLists)->where('dimension', 'page')->where('days', 7)->first();
+        $this->assertSame(['2026-10-16', '2026-10-22', false], [$row['start_date'], $row['end_date'], $row['is_partial']]);
+    }
+
+    public function test_gsc_saves_its_metrics_when_ai_features_or_a_list_cannot_be_read(): void
+    {
+        $this->fakeSearchConsole('sc-domain:example.com', fn (Request $request) => match (true) {
+            ($request->data()['scope'] ?? null) === 'generativeAi', $request['dimensions'] === ['country'] => Http::response(['error' => ['message' => 'invalid']], 400),
+            $request['dimensions'] === ['date'] => Http::response(['rows' => [['keys' => ['2026-10-22'], 'impressions' => 40, 'clicks' => 4]]]),
+            default => Http::response([]),
+        });
+        $result = (new GscConnector($this->http()))->collect(new SourceConfiguration('gsc', ['site_url' => 'sc-domain:example.com'], 'America/Los_Angeles', breakdownLists: true), $this->googleCredentials(), $this->now());
+        $this->assertSame(['clicks' => 4.0, 'impressions' => 40.0], $this->valuesOn($result->daily, '2026-10-22'));
+        $this->assertSame(['ai', 'country'], array_keys($result->breakdownErrors));
+        $this->assertSame(['page', 'device'], $result->searchDimensions);
+    }
+
+    public function test_gsc_keeps_a_social_profile_apart_from_website_clicks(): void
+    {
+        $property = 'sc-creator-profile:youtube.com/channel/synthetic';
+        $this->fakeSearchConsole($property, function (Request $request) {
+            $this->assertStringContainsString('/sites/sc-creator-profile%3Ayoutube.com%2Fchannel%2Fsynthetic/', $request->url());
+            $this->assertArrayNotHasKey('scope', $request->data());
+
+            return Http::response($request['dimensions'] === ['date'] ? ['rows' => [['keys' => ['2026-10-22'], 'impressions' => 40, 'clicks' => 4]]] : []);
+        });
+        $result = (new GscConnector($this->http()))->collect(new SourceConfiguration('gsc', ['site_url' => $property], 'America/Los_Angeles'), $this->googleCredentials(), $this->now());
+        $this->assertSame(['profile_clicks' => 4.0, 'profile_impressions' => 40.0], $this->valuesOn($result->daily, '2026-10-22'));
+        $this->assertSame([], $result->breakdownErrors);
+        $this->assertSame('YouTube · channel/synthetic', GscConnector::platformName($property));
+        $this->assertSame('sc-creator-profile:unknown.example/me', GscConnector::platformName('sc-creator-profile:unknown.example/me', 'me'));
     }
 
     public function test_gsc_rejects_duplicate_queries(): void

@@ -14,6 +14,7 @@
         'percent' => [\Illuminate\Support\Number::format(abs($delta), 2, locale: app()->getLocale()), ' pp'],
         'currency' => [\Illuminate\Support\Number::currency(abs($delta), $metric['context']['currency'], locale: app()->getLocale()), null],
         'score' => [\Illuminate\Support\Number::format(abs($delta), 0, locale: app()->getLocale()), null],
+        'rating' => [\Illuminate\Support\Number::format(abs($delta), 1, locale: app()->getLocale()), null],
         default => \Metribay\Core\Metrics\ProjectLayout::format(abs($delta), $unit),
     };
 @endphp

@@ -96,13 +96,13 @@ function formatNumber(value, unit = 'count', compact = false, currency = null) {
     if (unit === 'status') return ({ 0: t('Paused'), 1: t('Not checked yet'), 2: t('Up'), 8: t('Seems down'), 9: t('Down') })[value] ?? String(value);
     if (unit === 'seconds') return formatDuration(value);
     if (unit === 'currency' && currency) return new Intl.NumberFormat(document.documentElement.lang || 'en', { style: 'currency', currency, notation: compact && Math.abs(value) >= 1000 ? 'compact' : 'standard' }).format(value);
-    const options = { maximumFractionDigits: unit === 'score' ? 0 : (unit === 'ratio' ? 3 : (unit === 'percent' ? 2 : (Number.isInteger(value) ? 0 : 1))) };
-    if (compact && Math.abs(value) >= 1000 && !['percent', 'ms', 'score', 'ratio'].includes(unit)) {
+    const options = { maximumFractionDigits: unit === 'score' ? 0 : (unit === 'rating' ? 1 : (unit === 'ratio' ? 3 : (unit === 'percent' ? 2 : (Number.isInteger(value) ? 0 : 1)))) };
+    if (compact && Math.abs(value) >= 1000 && !['percent', 'ms', 'score', 'rating', 'ratio'].includes(unit)) {
         options.notation = 'compact';
         options.maximumFractionDigits = 1;
     }
     const formatted = new Intl.NumberFormat(document.documentElement.lang || 'en', options).format(value);
-    return unit === 'percent' ? `${formatted}%` : unit === 'ms' ? `${formatted} ms` : unit === 'score' ? `${formatted}/100` : formatted;
+    return unit === 'percent' ? `${formatted}%` : unit === 'ms' ? `${formatted} ms` : unit === 'score' ? `${formatted}/100` : unit === 'rating' ? `${formatted}/5` : formatted;
 }
 // A length of time in whole seconds, minutes and hours: "45 s", "2 min 05 s", "1 h 04 min".
 function formatDuration(value) {

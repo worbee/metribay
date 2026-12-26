@@ -61,9 +61,9 @@ The overview (a menu) and the project page (the segmented control) share one per
 | Conversions | **Conversions**; Goals block | Google Analytics, Plausible, Matomo (Umami: Goals block of custom events) |
 | Product | **Active users**, Key events | PostHog |
 | Social | **Followers** | Bluesky, Mastodon |
-| Search | **Clicks**, Impressions, Indexed pages | Search Console, Bing Webmaster |
-| Development | **Commits**, PRs merged, Lines changed, Open issues, Pipeline runs succeeded / failed | GitHub, Azure DevOps |
-| Distribution | **Downloads**, Release downloads | WordPress.org, GitHub releases |
+| Search | **Clicks**, Impressions, Google AI impressions / clicks, Profile clicks / impressions, Indexed pages; Top queries and Top pages, countries and devices blocks | Search Console, Bing Webmaster |
+| Development | **Commits**, PRs merged, Lines changed, Open issues, GitHub stars, Pipeline runs succeeded / failed | GitHub, Azure DevOps |
+| Distribution | **Downloads**, Active installs, Plugin rating, Release downloads | WordPress.org, GitHub releases |
 | Content | **Items published**, New URLs detected, Published URLs | RSS / Atom, Sitemap |
 | Reliability | **Monitor status** (status strip), Uptime, Response time | UptimeRobot |
 | Page speed | **Lab performance score**, lab LCP / CLS / TBT, real-user page and site LCP / INP / CLS | PageSpeed Insights |
@@ -72,7 +72,7 @@ Sizes (desktop grid of six columns):
 
 - **Large** (lead): four columns, number about 30 px, previous-period value in words, chart about 160 px with y-axis labels and event markers. One per group.
 - **Small**: two columns, number about 20 px, chart about 64 px with two gridlines and start/end dates only. Smalls fill the column beside the lead first (stacked, sharing its height), then continue in rows of three.
-- **Number**: value, change, threshold or status, without a chart. Used for open issues, single-day ranges and any chart an editor sets to **N**. The Page speed tiles use the same size with a small sparkline (`spark`).
+- **Number**: value, change, threshold or status, without a chart. Used for open issues, active installs, plugin rating, single-day ranges and any chart an editor sets to **N**. The Page speed tiles use the same size with a small sparkline (`spark`).
 - **Status strip**: one cell per day (up, down, partial, unknown), with the current state and "29 of 30 days up". Replaces the line chart for monitor status.
 
 Layout rules:
@@ -117,6 +117,18 @@ Storage: `search_queries` holds, per data source and window (7, 30, 90 days and 
 The archive is `search_query_months` (one row per source and calendar month: dates covered, Bing's week count, number of queries) with `search_query_month_rows` (query, clicks, impressions, position; top 1,000 per month). A month is written once, after its data is final, and never replaced or pruned (`CollectionResult::$queryMonths`; `SourceConfiguration::$archivedQueryMonths` tells connectors which months exist). Search Console archives complete months whose last day is final, newest first, four per collection, back to its 16-month limit, so a new source fills its history over its first day of syncs. Bing groups its weekly rows by the date of each week and archives a month once a later week exists (the oldest month only if its first week is still kept). Archived months move with their project to another workspace and are deleted with their data source.
 
 Built by `Services\SearchQueries`; view `partials/search-queries`. Tests: `tests/Feature/SearchQueriesTest.php` and the Search Console/Bing cases in `tests/Connectors/ProviderConnectorsTest.php`.
+
+## Top pages, countries and devices
+
+The last block of the **Search** group, below Top queries. It uses the same table, source switch and window rules:
+
+- Tabs: **Pages** (default), **Countries**, **Devices**. Columns: item, clicks with the change against the window before, impressions, CTR, average position with its change. Items missing from the window before are labelled **New**. 10 rows, then **Show all :count** (up to 100).
+- A page shows only its path when all pages are on one host, otherwise host and path; the link and the tooltip hold the full address. Only `http(s)` addresses become links.
+- Bing has pages only; its other tabs say so. With only Bing connected the block is called **Top pages** and has no tabs.
+- Lists refresh about once a day, so their dates can be a day behind the charts. Yesterday and custom ranges show the closest stored window and say so.
+- Hidden-chart key `search_lists`, per data source.
+
+Storage: `search_breakdowns` (`CollectionResult::$searchLists`, replaced per dimension in `$searchDimensions`). Built by `Services\SearchBreakdowns`; view `partials/search-breakdowns`. Tests: `tests/Feature/SearchBreakdownsTest.php`.
 
 ## Audience breakdowns
 

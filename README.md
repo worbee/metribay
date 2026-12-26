@@ -33,12 +33,12 @@ The app speaks twelve languages: English, German, Bulgarian, Czech, Spanish, Fre
 | Matomo | Visits, visitors, page views, bounce rate, visit duration, conversions; channels, referrers, landing pages, campaigns, countries, devices and goals | An auth token, the Matomo URL and the numeric site ID. Period visitor totals stay unknown |
 | PostHog | Visits, visitors, page views, bounce rate, visit duration, active users; channels, referrers, landing pages, campaigns, countries and devices; daily counts of key events you name | A personal API key with read access to Project, Query and Event definition. PostHog Cloud (US or EU) or a public self-hosted server |
 | Google Analytics 4 | Visits, visitors, page views, bounce rate, visit duration, key events; channels, referrers, landing pages, campaigns, countries, devices and goals | A service account, or your own Google OAuth app |
-| Google Search Console | Clicks, impressions, top queries | A service account, or your own Google OAuth app |
-| Bing Webmaster Tools | Clicks, impressions, indexed pages, top queries | An API key |
-| GitHub | Commits, merged pull requests, lines changed, open issues, releases, deployments | A token, or your own GitHub App |
+| Google Search Console | Clicks, impressions, Google AI features, top queries, pages, countries and devices; also YouTube, Instagram, TikTok and X profiles | A service account, or your own Google OAuth app |
+| Bing Webmaster Tools | Clicks, impressions, indexed pages, top queries and pages | An API key |
+| GitHub | Commits, merged pull requests, lines changed, open issues, stars, releases, deployments | A token, or your own GitHub App |
 | GitHub releases | Total release asset downloads | Nothing for a public repository; an optional token for a private one |
 | Azure DevOps | Commits, completed pull requests, pipeline runs, open bugs, deployments | A personal access token for one organization |
-| WordPress.org | Plugin downloads | Nothing |
+| WordPress.org | Plugin downloads, active installs, rating | Nothing |
 | Bluesky | Followers of a public account, one count per day | Nothing; the handle or profile link |
 | Mastodon | Followers of a public account, one count per day | Nothing; name@server or the profile link |
 | RSS / Atom | Items published, each entry as an event on the charts | Nothing; a public HTTPS feed |

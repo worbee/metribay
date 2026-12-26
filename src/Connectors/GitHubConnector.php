@@ -16,7 +16,7 @@ final class GitHubConnector extends AbstractConnector implements ListsDeployment
     private const REPOSITORY = <<<'GRAPHQL'
 query RepositoryMetrics($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
-    nameWithOwner createdAt isEmpty hasIssuesEnabled
+    nameWithOwner createdAt isEmpty hasIssuesEnabled stargazerCount
     issues(first: 1, states: OPEN) { totalCount }
     defaultBranchRef { name target { oid } }
   }
@@ -178,11 +178,14 @@ GRAPHQL;
         if ($info['hasIssuesEnabled']) {
             $daily[] = $this->daily('open_issues', $today->toDateString(), (float) $issues);
         }
+        if (isset($info['stargazerCount'])) {
+            $daily[] = $this->daily('stars', $today->toDateString(), (float) $this->count($info['stargazerCount'], 'GitHub'));
+        }
 
         // Only the read window is reconciled. Without environments, no deployment events belong to this source.
         return new CollectionResult(daily: $daily, events: $events, authoritativeEvents: ['github_release' => $start->toIso8601String(),
             'github_deployment' => $environments === [] ? null : $start->toIso8601String()],
-            replaceDailyDates: [$today->toDateString() => ['open_issues']]);
+            replaceDailyDates: [$today->toDateString() => ['open_issues', 'stars']]);
     }
 
     /**

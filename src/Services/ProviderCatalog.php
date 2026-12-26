@@ -8,6 +8,7 @@ use Metribay\Core\Connectors\AzureDevOpsConnector;
 use Metribay\Core\Connectors\CollectionResult;
 use Metribay\Core\Connectors\ConnectorException;
 use Metribay\Core\Connectors\ContentUrl;
+use Metribay\Core\Connectors\GscConnector;
 use Metribay\Core\Connectors\PaddleConnector;
 use Metribay\Core\Connectors\PageSpeedUrl;
 use Metribay\Core\Connectors\PostHogClient;
@@ -15,6 +16,7 @@ use Metribay\Core\Connectors\PostHogConnector;
 use Metribay\Core\Connectors\PrestaShopClient;
 use Metribay\Core\Connectors\ProviderRequestLimit;
 use Metribay\Core\Connectors\RequestLimited;
+use Metribay\Core\Connectors\SearchLists;
 use Metribay\Core\Connectors\SocialAccount;
 use Metribay\Core\Connectors\StripeConnector;
 use Metribay\Core\Contracts\PageSpeedCredentials;
@@ -131,7 +133,7 @@ class ProviderCatalog
                 $clean[$numericId] = (string) $clean[$numericId];
             }
         }
-        if ($kind === 'gsc' && ! preg_match('~^(sc-domain:[a-z0-9.-]+|https?://[^\s]+)$~i', $clean['site_url'])) {
+        if ($kind === 'gsc' && ! preg_match('~^(sc-domain:[a-z0-9.-]+|sc-creator-profile:[a-z0-9.-]+/[^\s]+|https?://[^\s]+)$~i', $clean['site_url'])) {
             throw ValidationException::withMessages(['config.site_url' => __('Use a Search Console URL or sc-domain: property.')]);
         }
         if (in_array($kind, ['github', 'github_releases'], true) && array_intersect(explode('/', $clean['repository']), ['.', '..'])) {
@@ -370,6 +372,20 @@ class ProviderCatalog
     /** Providers that report their top search queries. */
     public const QUERY_PROVIDERS = ['gsc', 'bing'];
 
+    /**
+     * Top lists a search engine reports: Search Console pages, countries and devices, Bing pages only.
+     *
+     * @return list<string>
+     */
+    public static function searchDimensions(string $kind): array
+    {
+        return match ($kind) {
+            'gsc' => SearchLists::DIMENSIONS,
+            'bing' => ['page'],
+            default => [],
+        };
+    }
+
     /** Website analytics providers with audience breakdowns: channels, referrers, landing pages, campaigns, countries, devices and goals. */
     public const BREAKDOWN_PROVIDERS = ['ga4', 'plausible', 'umami', 'matomo', 'posthog'];
 
@@ -548,6 +564,8 @@ class ProviderCatalog
             breakdowns: $result->breakdowns,
             breakdownDimensions: $result->breakdownDimensions,
             breakdownErrors: $result->breakdownErrors,
+            searchLists: $result->searchLists,
+            searchDimensions: $result->searchDimensions,
         );
     }
 
@@ -617,6 +635,7 @@ class ProviderCatalog
     /**
      * Metrics a source of this provider records. Without a configuration: every metric the provider can record.
      * A PostHog source records website and product usage, or, when it names an event, only that event's key events.
+     * A Search Console source records its website's clicks, or, for a social profile, that profile's.
      *
      * @param  array<string, mixed>|null  $config
      * @return list<string>
@@ -629,12 +648,20 @@ class ProviderCatalog
             return $config === null ? [...$usage, 'key_events'] : (isset($config['event']) ? ['key_events'] : $usage);
         }
 
+        if ($kind === 'gsc') {
+            // A YouTube, Instagram, TikTok or X profile keeps metrics of its own, so its clicks never count as the website's.
+            $website = ['impressions', 'clicks', 'ai_impressions', 'ai_clicks'];
+            $profile = ['profile_impressions', 'profile_clicks'];
+
+            return $config === null ? [...$website, ...$profile] : (GscConnector::isPlatform($config['site_url'] ?? null) ? $profile : $website);
+        }
+
         return match ($kind) {
             'paddle' => ['paddle_revenue', 'paddle_mrr', 'paddle_active_subscribers'],
             'stripe' => ['stripe_revenue', 'stripe_mrr', 'stripe_active_subscribers'],
             'prestashop' => ['store_revenue', 'store_orders'],
             'umami' => [...self::WEBSITE_METRICS, ...self::ENGAGEMENT_METRICS],
-            'plausible','matomo','ga4' => [...self::WEBSITE_METRICS, ...self::ENGAGEMENT_METRICS, 'conversions'],'gsc' => ['impressions', 'clicks'],'bing' => ['impressions', 'clicks', 'indexed_pages'],'wporg' => ['downloads'],'feed' => ['published_items'],'sitemap' => ['new_urls', 'published_urls'],'github' => ['commits', 'prs_merged', 'loc_changed', 'open_issues'],'github_releases' => ['release_downloads'],'bluesky','mastodon' => ['followers'],'uptimerobot' => ['monitor_status', 'uptime_24h', 'response_time_24h'],'azure_devops' => ['commits', 'prs_merged', 'pipeline_runs_succeeded', 'pipeline_runs_failed', 'open_issues'],'pagespeed' => ['lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'],default => []
+            'plausible','matomo','ga4' => [...self::WEBSITE_METRICS, ...self::ENGAGEMENT_METRICS, 'conversions'],'bing' => ['impressions', 'clicks', 'indexed_pages'],'wporg' => ['downloads', 'active_installs', 'plugin_rating'],'feed' => ['published_items'],'sitemap' => ['new_urls', 'published_urls'],'github' => ['commits', 'prs_merged', 'loc_changed', 'open_issues', 'stars'],'github_releases' => ['release_downloads'],'bluesky','mastodon' => ['followers'],'uptimerobot' => ['monitor_status', 'uptime_24h', 'response_time_24h'],'azure_devops' => ['commits', 'prs_merged', 'pipeline_runs_succeeded', 'pipeline_runs_failed', 'open_issues'],'pagespeed' => ['lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'],default => []
         };
     }
 }

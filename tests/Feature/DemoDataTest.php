@@ -6,11 +6,13 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
+use Metribay\Core\Connectors\GscConnector;
 use Metribay\Core\Models\DailyMetric;
 use Metribay\Core\Models\MonthlyReport;
 use Metribay\Core\Models\PeriodMetric;
 use Metribay\Core\Models\Project;
 use Metribay\Core\Models\ProjectEvent;
+use Metribay\Core\Models\SearchBreakdown;
 use Metribay\Core\Models\SearchQuery;
 use Metribay\Core\Models\SearchQueryMonth;
 use Metribay\Core\Models\Source;
@@ -73,9 +75,27 @@ class DemoDataTest extends TestCase
             }
 
             foreach (Source::query()->whereIn('kind', ['gsc', 'bing'])->get() as $search) {
-                [$clicks, $impressions] = [$series($search, 'clicks'), $series($search, 'impressions')];
+                $prefix = $search->isSocialProfile() ? 'profile_' : '';
+                [$clicks, $impressions] = [$series($search, $prefix.'clicks'), $series($search, $prefix.'impressions')];
                 foreach ($clicks as $date => $count) {
                     $this->assertLessThanOrEqual($impressions[$date], $count);
+                }
+                if ($search->isSocialProfile()) {
+                    $this->assertCount(0, $series($search, 'clicks'));
+
+                    continue;
+                }
+                // Google's AI features are part of the site's impressions and clicks.
+                foreach ($search->kind === 'gsc' ? $series($search, 'ai_impressions') : [] as $date => $count) {
+                    $this->assertGreaterThanOrEqual(GscConnector::AI_SINCE, $date);
+                    $this->assertLessThanOrEqual($impressions[$date], $count);
+                }
+                // Countries and devices share out every impression; pages come from the named queries only.
+                $listed = fn (string $dimension): float => (float) SearchBreakdown::query()->where('source_id', $search->id)->where('dimension', $dimension)->where('days', 90)->where('previous', false)->sum('impressions');
+                $this->assertGreaterThan(0.0, $listed('page'));
+                if ($search->kind === 'gsc') {
+                    $this->assertSame($listed('country'), $listed('device'));
+                    $this->assertGreaterThan($listed('page'), $listed('device'));
                 }
                 // Top queries leave out rare ones, so they explain part of the site's clicks.
                 $top = SearchQuery::query()->where('source_id', $search->id)->where('days', 90)->where('previous', false)->get();

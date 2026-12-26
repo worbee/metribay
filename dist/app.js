@@ -8795,15 +8795,16 @@ function Rp(e, t = "count", n = !1, r = null) {
 		currency: r,
 		notation: n && Math.abs(e) >= 1e3 ? "compact" : "standard"
 	}).format(e);
-	let i = { maximumFractionDigits: t === "score" ? 0 : t === "ratio" ? 3 : t === "percent" ? 2 : +!Number.isInteger(e) };
+	let i = { maximumFractionDigits: t === "score" ? 0 : t === "rating" ? 1 : t === "ratio" ? 3 : t === "percent" ? 2 : +!Number.isInteger(e) };
 	n && Math.abs(e) >= 1e3 && ![
 		"percent",
 		"ms",
 		"score",
+		"rating",
 		"ratio"
 	].includes(t) && (i.notation = "compact", i.maximumFractionDigits = 1);
 	let a = new Intl.NumberFormat(document.documentElement.lang || "en", i).format(e);
-	return t === "percent" ? `${a}%` : t === "ms" ? `${a} ms` : t === "score" ? `${a}/100` : a;
+	return t === "percent" ? `${a}%` : t === "ms" ? `${a} ms` : t === "score" ? `${a}/100` : t === "rating" ? `${a}/5` : a;
 }
 function zp(e) {
 	let t = Math.max(0, Math.round(e)), n = (e) => String(e).padStart(2, "0");

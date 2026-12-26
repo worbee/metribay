@@ -593,7 +593,8 @@ final class MonthlySnapshot
      */
     private function queries(Project $project, CarbonImmutable $start): array
     {
-        $ids = $project->sources()->pluck('id');
+        // Queries that led to a YouTube or other social profile say nothing about the website.
+        $ids = $project->sources()->get()->reject(fn (Source $source): bool => $source->isSocialProfile())->pluck('id');
         $month = SearchQueryMonth::query()->whereIn('source_id', $ids)->whereDate('month', $start->toDateString())->with('rows')->get();
         $previous = SearchQueryMonth::query()->whereIn('source_id', $ids)->whereDate('month', $start->subMonth()->startOfMonth()->toDateString())->with('rows')->get()->keyBy('source_id');
         $rows = [];

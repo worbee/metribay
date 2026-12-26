@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use Metribay\Core\Connectors\Breakdowns;
 use Metribay\Core\Connectors\CollectionResult;
+use Metribay\Core\Connectors\SearchLists;
 use Metribay\Core\Metrics\MetricRegistry;
 use Metribay\Core\Models\BreakdownMonth;
 use Metribay\Core\Models\BreakdownMonthRow;
@@ -15,6 +16,7 @@ use Metribay\Core\Models\ChannelDay;
 use Metribay\Core\Models\DailyMetric;
 use Metribay\Core\Models\PeriodMetric;
 use Metribay\Core\Models\ProjectEvent;
+use Metribay\Core\Models\SearchBreakdown;
 use Metribay\Core\Models\SearchQuery;
 use Metribay\Core\Models\SearchQueryMonth;
 use Metribay\Core\Models\SearchQueryMonthRow;
@@ -35,7 +37,7 @@ class MetricStore
         if (! is_int($value) && ! is_float($value)) {
             throw new InvalidArgumentException('Metric values must be numeric.');
         }
-        if (! is_finite((float) $value) || $value < 0 || (in_array($definition->unit, ['percent', 'score'], true) && $value > 100) || ($definition->unit === 'status' && ! in_array($value, [0, 1, 2, 8, 9, 0.0, 1.0, 2.0, 8.0, 9.0], true))) {
+        if (! is_finite((float) $value) || $value < 0 || (in_array($definition->unit, ['percent', 'score'], true) && $value > 100) || ($definition->unit === 'rating' && $value > 5) || ($definition->unit === 'status' && ! in_array($value, [0, 1, 2, 8, 9, 0.0, 1.0, 2.0, 8.0, 9.0], true))) {
             throw new InvalidArgumentException('Metric value is outside its valid range.');
         }
     }
@@ -167,6 +169,30 @@ class MetricStore
         }
     }
 
+    /** Validates a search engine's top pages, countries and devices before anything is written. */
+    private function searchLists(Source $source, CollectionResult $result): void
+    {
+        $dimensions = $result->searchDimensions;
+        if (count(array_unique($dimensions)) !== count($dimensions) || array_diff($dimensions, ProviderCatalog::searchDimensions($source->kind)) !== []) {
+            throw new InvalidArgumentException('Invalid search list dimension.');
+        }
+        $seen = [];
+        foreach ($result->searchLists as $row) {
+            $dimension = $row['dimension'];
+            $item = $row['item'];
+            if (! in_array($dimension, $dimensions, true) || SearchLists::item($dimension, $item) !== $item) {
+                throw new InvalidArgumentException('Invalid search list item.');
+            }
+            // The same window, count and position rules as a query.
+            $this->query($source, ['query' => $item] + $row);
+            $key = $dimension.'|'.$row['days'].'|'.($row['previous'] ? 1 : 0).'|'.$item;
+            if (isset($seen[$key])) {
+                throw new InvalidArgumentException('Duplicate search list item.');
+            }
+            $seen[$key] = true;
+        }
+    }
+
     /**
      * @param  array<string, mixed>  $day
      * @return string The date.
@@ -276,6 +302,7 @@ class MetricStore
         $this->queryMonths($source, $result->queryMonths);
         $this->breakdowns($source, $result);
         $this->breakdownMonths($source, $result->breakdownMonths);
+        $this->searchLists($source, $result);
 
         return DB::transaction(function () use ($source, $result, $now) {
             $daily = $result->daily;
@@ -382,9 +409,17 @@ class MetricStore
                         'visits' => $row['visits'], 'visitors' => $row['visitors'], 'conversions' => $row['conversions'], 'is_partial' => $row['is_partial'], 'collected_at' => $now], $chunk));
                 }
             }
+            if ($result->searchDimensions !== []) {
+                SearchBreakdown::query()->where('source_id', $source->id)->whereIn('dimension', $result->searchDimensions)->delete();
+                foreach (array_chunk($result->searchLists, 200) as $chunk) {
+                    SearchBreakdown::query()->insert(array_map(fn (array $row): array => ['workspace_id' => $source->workspace_id, 'source_id' => $source->id, 'dimension' => $row['dimension'],
+                        'days' => $row['days'], 'previous' => $row['previous'], 'start_date' => $row['start_date'], 'end_date' => $row['end_date'], 'item' => $row['item'],
+                        'clicks' => $row['clicks'], 'impressions' => $row['impressions'], 'position' => $row['position'], 'is_partial' => $row['is_partial'], 'collected_at' => $now], $chunk));
+                }
+            }
             $observed = DailyMetric::query()->where('source_id', $source->id)->max('date');
             $finalized = DailyMetric::query()->where('source_id', $source->id)->where('is_partial', false)->whereNotIn('metric', array_keys(array_filter(MetricRegistry::all(), fn ($definition) => $definition->snapshot)))->max('date');
-            $source->forceFill(['latest_data_date' => $observed, 'finalized_through' => $finalized] + ($result->breakdownDimensions !== [] ? ['breakdowns_collected_at' => $now] : []))->save();
+            $source->forceFill(['latest_data_date' => $observed, 'finalized_through' => $finalized] + ($result->breakdownDimensions !== [] || $result->searchDimensions !== [] ? ['breakdowns_collected_at' => $now] : []))->save();
 
             return count($daily) + count($result->periods);
         });

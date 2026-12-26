@@ -33,7 +33,7 @@ final class GitHubConnectorTest extends FixtureTestCase
         foreach ($result->daily as $row) {
             $this->assertSame($row['metric'] !== 'open_issues' && $row['date'] === '2026-10-25', $row['is_partial']);
         }
-        $this->assertSame(['2026-10-25' => ['open_issues']], $result->replaceDailyDates);
+        $this->assertSame(['2026-10-25' => ['open_issues', 'stars']], $result->replaceDailyDates);
         $this->assertSame(['github_release' => '2026-10-23T00:00:00+00:00', 'github_deployment' => null], $result->authoritativeEvents);
         Http::assertSentCount(6);
     }
@@ -56,6 +56,15 @@ final class GitHubConnectorTest extends FixtureTestCase
         Http::assertSent(fn (Request $request): bool => str_contains($request['query'], 'issues(first: 1, states: OPEN) { totalCount }'));
     }
 
+    public function test_stars_are_a_current_snapshot_and_stay_unknown_when_github_leaves_them_out(): void
+    {
+        $this->githubFake(info: ['stargazerCount' => 0]);
+        $result = $this->collect();
+        $stars = array_values(array_filter($result->daily, fn (array $row): bool => $row['metric'] === 'stars'));
+        $this->assertSame([['metric' => 'stars', 'date' => '2026-10-25', 'value' => 0.0, 'is_partial' => false]], $stars);
+        Http::assertSent(fn (Request $request): bool => str_contains($request['query'], 'stargazerCount'));
+    }
+
     public function test_imported_commit_history_can_predate_github_repository_creation_and_from_is_not_an_incremental_cutoff(): void
     {
         $this->githubFake(info: ['createdAt' => '2026-10-25T08:00:00Z'], commits: ['' => $this->page([$this->commit('imported', '2026-10-23T12:00:00Z')])]);
@@ -70,7 +79,7 @@ final class GitHubConnectorTest extends FixtureTestCase
         $this->assertCount(6, $result->daily);
         $this->assertSame([], $this->valuesOn($result->daily, '2026-10-23'));
         $this->assertArrayNotHasKey('open_issues', $this->valuesOn($result->daily, '2026-10-25'));
-        $this->assertSame(['2026-10-25' => ['open_issues']], $result->replaceDailyDates);
+        $this->assertSame(['2026-10-25' => ['open_issues', 'stars']], $result->replaceDailyDates);
         Http::assertSentCount(3);
     }
 

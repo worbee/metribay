@@ -77,7 +77,7 @@ class ProjectFindings
 
         $losses = [];
         foreach ($sources as $source) {
-            if (($source['kind'] ?? '') !== 'gsc') {
+            if (! self::isSearchSite($source)) {
                 continue;
             }
             $result = $this->search($source, $projectId, $now);
@@ -106,7 +106,7 @@ class ProjectFindings
         usort($spikes, fn (array $a, array $b): int => [$b['loss'], $a['source_id']] <=> [$a['loss'], $b['source_id']]);
 
         $hasMonitor = array_filter($sources, fn (array $source): bool => ($source['kind'] ?? '') === 'uptimerobot') !== [];
-        $hasSearch = array_filter($sources, fn (array $source): bool => ($source['kind'] ?? '') === 'gsc') !== [];
+        $hasSearch = array_filter($sources, self::isSearchSite(...)) !== [];
         if ($sources !== [] && ! $hasMonitor && ! $hasSearch && $trafficIds === []) {
             $notes[] = __('These checks look for a current UptimeRobot incident, a fall in Google Search Console clicks and a jump in visits from one channel. Connect UptimeRobot, Search Console or an analytics source with channels to see them.');
         }
@@ -256,6 +256,16 @@ class ProjectFindings
             'anchor' => $anchor,
             'period' => ['from' => $currentStart->toDateString(), 'to' => $endDate],
         ]];
+    }
+
+    /**
+     * A Search Console source of a website. A social profile's source has clicks of its own that these checks leave out.
+     *
+     * @param  array<string, mixed>  $source
+     */
+    private static function isSearchSite(array $source): bool
+    {
+        return ($source['kind'] ?? '') === 'gsc' && in_array('clicks', $source['metric_keys'] ?? ['clicks'], true);
     }
 
     /**

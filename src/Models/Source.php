@@ -2,9 +2,12 @@
 
 namespace Metribay\Core\Models;
 
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
+use Metribay\Core\Connectors\GscConnector;
 use Metribay\Core\Models\Concerns\BelongsToWorkspace;
 
 class Source extends Model
@@ -25,6 +28,23 @@ class Source extends Model
         return $this->last_success_at === null
             && ! DB::table('daily_metrics')->where('source_id', $this->id)->exists()
             && ! DB::table('period_metrics')->where('source_id', $this->id)->exists();
+    }
+
+    /** A Search Console property of a YouTube, Instagram, TikTok or X profile rather than a website. */
+    public function isSocialProfile(): bool
+    {
+        return $this->kind === 'gsc' && GscConnector::isPlatform($this->config['site_url'] ?? null);
+    }
+
+    /**
+     * Search Console sources of websites, without those of social profiles.
+     *
+     * @param  Builder<self>  $query
+     */
+    #[Scope]
+    protected function searchSites(Builder $query): void
+    {
+        $query->where('kind', 'gsc')->where(fn (Builder $q) => $q->whereNull('config->site_url')->orWhere('config->site_url', 'not like', GscConnector::PLATFORM_PREFIX.'%'));
     }
 
     /** @return BelongsTo<Project, $this> */

@@ -12,6 +12,7 @@ use Metribay\Core\Connectors\SourceConfiguration;
 use Metribay\Core\Contracts\ConnectionCredentials;
 use Metribay\Core\Contracts\PageSpeedCredentials;
 use Metribay\Core\Models\Connection;
+use Metribay\Core\Models\DailyMetric;
 use Metribay\Core\Models\SearchQueryMonth;
 use Metribay\Core\Models\Source;
 use Metribay\Core\Models\SyncRun;
@@ -46,8 +47,10 @@ class Collector
             $archived = in_array($source->kind, ProviderCatalog::QUERY_PROVIDERS, true)
                 ? SearchQueryMonth::query()->where('source_id', $source->id)->pluck('month')->map(fn (CarbonImmutable $month): string => $month->format('Y-m'))->all() : [];
             $lists = $full || $this->listsDue($source, $now);
+            // Search Console's AI figures came later than its other metrics: a source without them reads its whole window once.
+            $stored = $source->kind === 'gsc' && DailyMetric::query()->where('source_id', $source->id)->where('metric', 'ai_impressions')->exists() ? ['ai_impressions'] : [];
             [$periodMonths, $breakdownMonths] = app(ReportMonths::class)->toRead($source, $now, $lists);
-            $result = ProviderCatalog::withoutConvertedEvents($source->kind, $source->config ?? [], $this->connectors->for($source->kind)->collect(new SourceConfiguration($source->kind, $source->config ?? [], $source->reporting_timezone, $from, $archived, $lists, $periodMonths, $breakdownMonths), $credentials, $now));
+            $result = ProviderCatalog::withoutConvertedEvents($source->kind, $source->config ?? [], $this->connectors->for($source->kind)->collect(new SourceConfiguration($source->kind, $source->config ?? [], $source->reporting_timezone, $from, $archived, $lists, $periodMonths, $breakdownMonths, $stored), $credentials, $now));
             if ($result->breakdownErrors !== []) {
                 // Breakdowns are optional: the metrics are saved and the stored breakdowns of these dimensions stay.
                 Log::warning('Metribay could not update audience breakdowns.', ['source_id' => $source->id, 'kind' => $source->kind, 'errors' => $result->breakdownErrors]);
@@ -97,13 +100,13 @@ class Collector
     }
 
     /**
-     * Audience top lists cover 7 to 90 days and refresh about once a day, which keeps a provider's request budget for the
+     * Audience and search top lists cover 7 to 90 days and refresh about once a day, which keeps a provider's request budget for the
      * metrics (Plausible allows 600 requests an hour per key). Each source has its own slot among the day's four-hourly
      * syncs, so sources sharing a key spread out. A source without lists, or with lists older than a day, reads them now.
      */
     private function listsDue(Source $source, CarbonImmutable $now): bool
     {
-        if (! ProviderCatalog::hasBreakdowns($source->kind, $source->config ?? [])) {
+        if (! ProviderCatalog::hasBreakdowns($source->kind, $source->config ?? []) && ProviderCatalog::searchDimensions($source->kind) === []) {
             return false;
         }
         if ($source->breakdowns_collected_at === null) {

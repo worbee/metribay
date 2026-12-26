@@ -24,6 +24,7 @@ use Metribay\Core\Services\AudienceBreakdowns;
 use Metribay\Core\Services\DashboardData;
 use Metribay\Core\Services\ManagedSource;
 use Metribay\Core\Services\ProviderCatalog;
+use Metribay\Core\Services\SearchBreakdowns;
 use Metribay\Core\Services\SearchQueries;
 use Metribay\Core\Services\WorkspaceContext;
 
@@ -201,12 +202,12 @@ class ProjectCharts extends Component
             $month = in_array($this->queryMonth, $months, true) ? $this->queryMonth : null;
             $compare = $month !== null && ($this->queryCompare === 'none' || (in_array($this->queryCompare, $months, true) && $this->queryCompare !== $month)) ? $this->queryCompare : null;
             $queries = $metricsView ? $searchQueries->forSources($sources, $period, $month, $compare) : [];
-            $breakdowns = $metricsView ? app(AudienceBreakdowns::class)->forSources($sources, $period) : [];
+            $breakdowns = $metricsView ? app(AudienceBreakdowns::class)->forSources($sources, $period) + app(SearchBreakdowns::class)->forSources($sources, $period) : [];
             foreach ($sources as &$source) {
                 $source['queries'] = in_array((int) $source['id'], $queryIds, true) ? ($queries[(int) $source['id']] ?? null) : null;
                 // Breakdown blocks a viewer hid for this source stay off the page, like hidden charts.
                 $source['breakdowns'] = [];
-                foreach (AudienceBreakdowns::BLOCKS as $block => $dimensions) {
+                foreach (ProjectLayout::blocks() as $block => $dimensions) {
                     if (! in_array($block, $source['hidden_keys'], true)) {
                         $source['breakdowns'][$block] = array_intersect_key($breakdowns[(int) $source['id']] ?? [], array_flip($dimensions));
                     }

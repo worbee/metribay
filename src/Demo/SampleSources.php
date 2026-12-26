@@ -6,10 +6,12 @@ namespace Metribay\Core\Demo;
 
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Support\Str;
 use Metribay\Core\Connectors\BingConnector;
 use Metribay\Core\Connectors\Breakdowns;
 use Metribay\Core\Connectors\CollectionResult;
 use Metribay\Core\Connectors\GscConnector;
+use Metribay\Core\Services\ProviderCatalog;
 
 /**
  * Builds sample data sources the way their connectors report them: the same metric keys, partial and missing days,
@@ -18,6 +20,12 @@ use Metribay\Core\Connectors\GscConnector;
  */
 final class SampleSources
 {
+    /** Share of the impressions and usual position by country and device, when a sample does not name its own. */
+    private const SEARCH_SHARES = [
+        'country' => ['US' => [0.34, 11.0], 'GB' => [0.13, 9.5], 'DE' => [0.11, 8.5], 'CA' => [0.07, 10.5], 'IN' => [0.07, 16.0], 'AU' => [0.05, 10.0], 'NL' => [0.05, 9.0], 'FR' => [0.05, 12.0], 'ES' => [0.04, 12.5], 'PL' => [0.03, 11.5], 'IT' => [0.03, 13.0], 'BR' => [0.03, 14.5]],
+        'device' => ['mobile' => [0.56, 10.0], 'desktop' => [0.41, 11.5], 'tablet' => [0.03, 10.5]],
+    ];
+
     public function __construct(private readonly Noise $noise, private readonly CarbonImmutable $now, private readonly int $days) {}
 
     public function paddle(): SampleSource
@@ -523,15 +531,105 @@ final class SampleSources
                 $daily[] = $this->row('indexed_pages', $date, (int) round($options['indexed']($ago)), false);
             }
         }
+        $platform = $kind === 'gsc' && GscConnector::isPlatform($config['site_url'] ?? null);
+        $totals = [];
+        foreach ($daily as $row) {
+            $totals[$row['date']][$row['metric']] = (int) $row['value'];
+        }
+        $lists = [];
+        foreach (ProviderCatalog::searchDimensions($kind) as $dimension) {
+            $shares = $dimension === 'page' ? $this->searchPages($rows, (string) $config['site_url'], array_column(array_filter($queries, fn (array $query): bool => $query['brand'] ?? false), 'query'))
+                : $this->searchShares($totals, $options[$dimension] ?? self::SEARCH_SHARES[$dimension], $noise->fork('list:'.$dimension));
+            $windows = $kind === 'gsc' ? $this->gscWindows($shares, $today->subDays($latest), $today->subDays(3)) : $this->bingWindows($this->weeks($shares));
+            foreach ($windows as $row) {
+                $lists[] = ['dimension' => $dimension, 'item' => $row['query']] + array_diff_key($row, ['query' => true]);
+            }
+        }
+        $dimensions = array_values(array_unique(array_column($lists, 'dimension')));
+        if ($platform) {
+            $daily = array_map(fn (array $row): array => ['metric' => 'profile_'.$row['metric']] + $row, $daily);
+        }
         if ($kind === 'gsc') {
-            $result = new CollectionResult(daily: $daily, queries: $this->gscWindows($rows, $today->subDays($latest), $today->subDays(3)),
-                queryMonths: $this->gscMonths($rows, $today->subDays(3)));
+            $result = new CollectionResult(daily: [...$daily, ...($platform ? [] : $this->aiFeatures($totals, $noise->fork('ai'), $today))], queries: $this->gscWindows($rows, $today->subDays($latest), $today->subDays(3)),
+                queryMonths: $this->gscMonths($rows, $today->subDays(3)), searchLists: $lists, searchDimensions: $dimensions);
         } else {
             $weeks = $this->weeks($rows);
-            $result = new CollectionResult(daily: $daily, queries: $this->bingWindows($weeks), queryMonths: $this->bingMonths($weeks));
+            $result = new CollectionResult(daily: $daily, queries: $this->bingWindows($weeks), queryMonths: $this->bingMonths($weeks), searchLists: $lists, searchDimensions: $dimensions);
         }
 
         return $this->source($kind, $label, $config, $timezone, [$result], 23);
+    }
+
+    /**
+     * Each query leads to a page of its own, and brand queries to the home page (or to a video on a profile).
+     *
+     * @param  array<string, array<string, array{0: int, 1: int, 2: float}>>  $rows
+     * @param  list<string>  $brand
+     * @return array<string, array<string, array{0: int, 1: int, 2: float}>>
+     */
+    private function searchPages(array $rows, string $property, array $brand): array
+    {
+        $platform = GscConnector::isPlatform($property);
+        $site = 'https://'.trim((string) preg_replace('~^(sc-domain:|https?://)~', '', $property), '/').'/';
+        $pages = [];
+        foreach ($rows as $date => $queries) {
+            $pages[$date] = [];
+            foreach ($queries as $text => [$clicks, $shown, $position]) {
+                $page = $platform ? 'https://www.youtube.com/watch?v='.substr(hash('sha256', $text), 0, 11) : (in_array($text, $brand, true) ? $site : $site.Str::slug($text).'/');
+                $total = $pages[$date][$page] ?? [0, 0, 0.0];
+                $pages[$date][$page] = [$total[0] + $clicks, $total[1] + $shown, ($total[2] * $total[1] + $position * $shown) / ($total[1] + $shown)];
+            }
+        }
+
+        return $pages;
+    }
+
+    /**
+     * Each day's clicks and impressions shared out over countries or devices.
+     *
+     * @param  array<string, array<string, int>>  $totals  Clicks and impressions by date.
+     * @param  array<string, array{0: float, 1: float}>  $weights  Share of the impressions and usual position by item.
+     * @return array<string, array<string, array{0: int, 1: int, 2: float}>>
+     */
+    private function searchShares(array $totals, array $weights, Noise $noise): array
+    {
+        $shares = array_map(fn (array $weight): float => $weight[0], $weights);
+        $rows = [];
+        foreach ($totals as $date => $day) {
+            $shown = $this->split($day['impressions'], $shares, $noise);
+            // Better positions get more of the day's clicks, but never more than their impressions.
+            $clicked = $this->split($day['clicks'], array_combine(array_keys($shares), array_map(fn (string $item): float => ($shown[$item] ?? 0) * self::ctr($weights[$item][1]) + 0.0001, array_keys($shares))), $noise);
+            $rows[$date] = [];
+            foreach (array_keys($shares) as $item) {
+                if (($shown[$item] ?? 0) > 0) {
+                    $rows[$date][$item] = [min($shown[$item], $clicked[$item] ?? 0), $shown[$item], max(1.0, $weights[$item][1] + 0.4 * $noise->normal())];
+                }
+            }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Google's AI features: a growing part of the impressions since Google began to report them, and few clicks.
+     *
+     * @param  array<string, array<string, int>>  $totals
+     * @return list<array{metric: string, date: string, value: float, is_partial: bool}>
+     */
+    private function aiFeatures(array $totals, Noise $noise, CarbonImmutable $today): array
+    {
+        $rows = [];
+        foreach ($totals as $date => $day) {
+            $ago = (int) CarbonImmutable::parse($date)->diffInDays($today->toDateString());
+            if ($date < GscConnector::AI_SINCE) {
+                continue;
+            }
+            $shown = min($day['impressions'], $noise->poisson($day['impressions'] * max(0.04, 0.14 - 0.0004 * $ago)));
+            $rows[] = $this->row('ai_impressions', CarbonImmutable::parse($date), $shown, $ago < 3);
+            $rows[] = $this->row('ai_clicks', CarbonImmutable::parse($date), min($shown, $day['clicks'], $noise->poisson($shown * 0.012)), $ago < 3);
+        }
+
+        return $rows;
     }
 
     /**
@@ -558,6 +656,11 @@ final class SampleSources
             $count = $noise->poisson($expected * ($ago === 0 ? $this->elapsed('UTC') : 1.0));
             if (! in_array($ago, $gaps, true)) {
                 $daily[] = $this->row('downloads', $date, $count, $ago === 0);
+            }
+            // Observed once a day since the source was connected; WordPress.org rounds installs down to a step.
+            if ($ago <= 150) {
+                $daily[] = $this->row('active_installs', $date, $ago > 62 ? 9000 : 10000, false);
+                $daily[] = $this->row('plugin_rating', $date, $ago > 96 ? 4.6 : ($ago > 20 ? 4.7 : 4.8), false);
             }
         }
 
@@ -613,13 +716,14 @@ final class SampleSources
      * Options: prs: merged pull requests per commit; loc: median lines changed per commit.
      *
      * @param  Closure(int, CarbonImmutable): float  $commits  Expected commits on an ordinary day of normal activity.
-     * @param  array{repository: string, prs: float, loc: float, issues: array{start: int, opened: float, closed: float}, releases: list<array{ago: int, tag: string, notes?: string, prerelease?: bool}>, connected?: int, deployments?: array{environment: string, chance: float}}  $options
+     * @param  array{repository: string, prs: float, loc: float, issues: array{start: int, opened: float, closed: float}, releases: list<array{ago: int, tag: string, notes?: string, prerelease?: bool}>, connected?: int, stars?: array{0: int, 1: float}, deployments?: array{environment: string, chance: float}}  $options
      */
     public function github(string $label, Closure $commits, array $options): SampleSource
     {
         $repository = $options['repository'];
         [$daily, $activity] = $this->commits('github:'.$repository, $commits, $options['releases'], $options['prs'], $options['loc'], true);
-        $daily = [...$daily, ...$this->issues('github:'.$repository, $options['issues'], $activity, $options['releases'], $options['connected'] ?? null)];
+        $daily = [...$daily, ...$this->issues('github:'.$repository, $options['issues'], $activity, $options['releases'], $options['connected'] ?? null),
+            ...$this->stars('github:'.$repository, $options['stars'] ?? [120, 0.3], $options['releases'], $options['connected'] ?? null)];
         $events = [];
         foreach ($options['releases'] as $release) {
             $at = $this->moment($release['ago'], 'release:'.$release['tag'], 13, 17);
@@ -893,6 +997,28 @@ final class SampleSources
             if ($ago <= $connected) {
                 $rows[] = $this->row('open_issues', $today->subDays($ago), $open, false);
             }
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Stars observed once a day since the source was connected; a release brings a few more.
+     *
+     * @param  array{0: int, 1: float}  $stars  Stars on the first day and new ones on a usual day.
+     * @param  list<array{ago: int, tag: string, notes?: string, prerelease?: bool}>  $releases
+     * @return list<array{metric: string, date: string, value: float, is_partial: bool}>
+     */
+    private function stars(string $stream, array $stars, array $releases, ?int $connected): array
+    {
+        $today = $this->today('UTC');
+        $noise = $this->noise->fork($stream.':stars');
+        $releaseDays = array_column($releases, 'ago');
+        [$total, $usual] = $stars;
+        $rows = [];
+        for ($ago = min($connected ?? 180, $this->days - 1); $ago >= 0; $ago--) {
+            $total += $noise->poisson($usual * (in_array($ago, $releaseDays, true) || in_array($ago + 1, $releaseDays, true) ? 5 : 1));
+            $rows[] = $this->row('stars', $today->subDays($ago), $total, false);
         }
 
         return $rows;

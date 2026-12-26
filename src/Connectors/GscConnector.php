@@ -23,6 +23,31 @@ final class GscConnector extends AbstractConnector
     /** Months archived per collection, newest first: a new data source fills its history over its first collections. */
     public const MONTHS_PER_COLLECTION = 4;
 
+    /** Google reports its AI features (AI Overviews and AI Mode) from this day on. */
+    public const AI_SINCE = '2026-05-18';
+
+    /** Prefix of a platform property: a YouTube, Instagram, TikTok or X profile instead of a website. */
+    public const PLATFORM_PREFIX = 'sc-creator-profile:';
+
+    /** Platforms Search Console has properties for, by the host in the property's address. */
+    private const PLATFORMS = ['youtube.com' => 'YouTube', 'instagram.com' => 'Instagram', 'tiktok.com' => 'TikTok', 'x.com' => 'X'];
+
+    /** Whether the property is a social or video profile. Its clicks go to that profile, never to the project's website. */
+    public static function isPlatform(mixed $property): bool
+    {
+        return is_string($property) && str_starts_with($property, self::PLATFORM_PREFIX);
+    }
+
+    /** "YouTube · handle" for a platform property; the property itself when its platform is unknown. */
+    public static function platformName(string $property, ?string $handle = null): string
+    {
+        [$host, $profile] = explode('/', substr($property, strlen(self::PLATFORM_PREFIX)), 2) + [1 => ''];
+        $platform = self::PLATFORMS[strtolower($host)] ?? null;
+        $handle = $handle !== null && trim($handle) !== '' ? trim($handle) : $profile;
+
+        return $platform === null ? $property : ($handle === '' ? $platform : $platform.' · '.$handle);
+    }
+
     public function collect(SourceConfiguration $source, array $credentials, CarbonImmutable $now): CollectionResult
     {
         if ($source->reportingTimezone !== 'America/Los_Angeles') {
@@ -43,12 +68,12 @@ final class GscConnector extends AbstractConnector
         if (! $visible) {
             throw new ConnectorException('The Search Console property is not accessible to these credentials.');
         }
-        $query = function (string $state) use ($site, $headers, $start, $today): array {
+        $query = function (string $state, CarbonImmutable $start, string $scope = 'overall') use ($site, $headers, $today): array {
             $data = $this->json($this->http->request('POST', 'https://searchconsole.googleapis.com/webmasters/v3/sites/'.rawurlencode($site).'/searchAnalytics/query', [
                 'headers' => $headers, 'json' => [
                     'startDate' => $start->toDateString(), 'endDate' => $today->toDateString(),
                     'dimensions' => ['date'], 'rowLimit' => 25000, 'dataState' => $state,
-                ],
+                ] + ($scope === 'overall' ? [] : ['scope' => $scope]),
             ]), 'Search Console');
             $rows = $this->list($data['rows'] ?? [], 'Search Console');
             if (count($rows) >= 25000) {
@@ -69,18 +94,90 @@ final class GscConnector extends AbstractConnector
 
             return $parsed;
         };
-        $final = $query('final');
-        $all = $query('all');
+        $platform = self::isPlatform($site);
+        $final = $query('final', $start);
+        $all = $query('all', $start);
         $boundary = $final === [] ? null : max(array_keys($final));
         $daily = [];
         foreach ($all as $date => $metrics) {
             foreach ($metrics as $metric => $value) {
-                $daily[] = $this->daily($metric, $date, $value, $boundary === null || $date > $boundary);
+                $daily[] = $this->daily($platform ? 'profile_'.$metric : $metric, $date, $value, $boundary === null || $date > $boundary);
+            }
+        }
+        $latest = $all === [] ? null : max(array_keys($all));
+        $queries = $this->queries($site, $headers, $latest, $boundary);
+        $queryMonths = $this->queryMonths($site, $headers, $boundary, $source->archivedQueryMonths);
+        // What follows is extra: when it cannot be read, the metrics above are saved and what is stored stays.
+        $errors = [];
+        if (! $platform && $latest !== null) {
+            try {
+                foreach ($query('all', $this->aiStart($source, $now, $start), 'generativeAi') as $date => $metrics) {
+                    foreach ($metrics as $metric => $value) {
+                        $daily[] = $this->daily('ai_'.$metric, $date, $value, $boundary === null || $date > $boundary);
+                    }
+                }
+            } catch (ConnectorException $exception) {
+                $errors['ai'] = $exception->getMessage();
+            }
+        }
+        $lists = [];
+        $dimensions = [];
+        foreach ($source->breakdownLists && $latest !== null ? SearchLists::DIMENSIONS : [] as $dimension) {
+            try {
+                array_push($lists, ...$this->lists($site, $headers, $dimension, CarbonImmutable::parse($latest), $boundary));
+                $dimensions[] = $dimension;
+            } catch (ConnectorException $exception) {
+                $errors[$dimension] = $exception->getMessage();
             }
         }
 
-        return new CollectionResult(daily: $daily, queries: $this->queries($site, $headers, $all === [] ? null : max(array_keys($all)), $boundary),
-            queryMonths: $this->queryMonths($site, $headers, $boundary, $source->archivedQueryMonths));
+        return new CollectionResult(daily: $daily, queries: $queries, queryMonths: $queryMonths, breakdownErrors: $errors, searchLists: $lists, searchDimensions: $dimensions);
+    }
+
+    /** The whole window the first time, so a data source older than this metric gets its history; then only recent days. */
+    private function aiStart(SourceConfiguration $source, CarbonImmutable $now, CarbonImmutable $start): CarbonImmutable
+    {
+        if (! in_array('ai_impressions', $source->storedMetrics, true)) {
+            [$start] = $this->window(new SourceConfiguration($source->kind, $source->config, $source->reportingTimezone), $now, 3);
+        }
+
+        return $start->max(CarbonImmutable::parse(self::AI_SINCE, $source->reportingTimezone));
+    }
+
+    /**
+     * Top pages, countries or devices for the 7, 30 and 90 days that end on the latest reported date, and the same
+     * items in the window before. Google counts pages one by one, so they can add up to more than the site's total.
+     *
+     * @param  array<string, string>  $headers
+     * @return list<array{dimension: string, days: int, previous: bool, start_date: string, end_date: string, item: string, clicks: float, impressions: float, position: float|null, is_partial: bool}>
+     */
+    private function lists(string $site, array $headers, string $dimension, CarbonImmutable $end, ?string $boundary): array
+    {
+        $read = function (CarbonImmutable $from, CarbonImmutable $to, int $limit) use ($site, $headers, $dimension): array {
+            $rows = [];
+            foreach ($this->rows($site, $headers, $dimension, $from, $to, $limit) as $item => $row) {
+                $rows[] = ['item' => (string) $item] + $row;
+            }
+
+            return SearchLists::totals($dimension, $rows);
+        };
+        $lists = [];
+        foreach ([7, 30, 90] as $days) {
+            $start = $end->subDays($days - 1);
+            // A few more rows than are kept, because names that become one (unknown countries) take fewer places.
+            $current = array_slice($read($start, $end, SearchLists::PREVIOUS_LIMIT), 0, SearchLists::LIMIT, true);
+            $previousEnd = $start->subDay();
+            $previousStart = $previousEnd->subDays($days - 1);
+            $previous = $current === [] ? [] : array_intersect_key($read($previousStart, $previousEnd, SearchLists::PREVIOUS_LIMIT), $current);
+            foreach ([[$current, false, $start, $end], [$previous, true, $previousStart, $previousEnd]] as [$set, $isPrevious, $from, $to]) {
+                foreach ($set as $item => $row) {
+                    $lists[] = ['dimension' => $dimension, 'days' => $days, 'previous' => $isPrevious, 'start_date' => $from->toDateString(), 'end_date' => $to->toDateString(), 'item' => (string) $item] + $row
+                        + ['is_partial' => $boundary === null || $to->toDateString() > $boundary];
+                }
+            }
+        }
+
+        return $lists;
     }
 
     /**
@@ -150,23 +247,35 @@ final class GscConnector extends AbstractConnector
      */
     private function queryRows(string $site, array $headers, CarbonImmutable $start, CarbonImmutable $end, int $limit): array
     {
+        return $this->rows($site, $headers, 'query', $start, $end, $limit);
+    }
+
+    /**
+     * One report grouped by one dimension, keyed by Google's name for each item.
+     *
+     * @param  array<string, string>  $headers
+     * @return array<string, array{clicks: float, impressions: float, position: float|null}>
+     */
+    private function rows(string $site, array $headers, string $dimension, CarbonImmutable $start, CarbonImmutable $end, int $limit): array
+    {
+        $what = $dimension === 'query' ? 'Search Console queries' : 'Search Console '.$dimension.' list';
         $data = $this->json($this->http->request('POST', 'https://searchconsole.googleapis.com/webmasters/v3/sites/'.rawurlencode($site).'/searchAnalytics/query', [
             'headers' => $headers, 'json' => [
                 'startDate' => $start->toDateString(), 'endDate' => $end->toDateString(),
-                'dimensions' => ['query'], 'rowLimit' => $limit, 'dataState' => 'all',
+                'dimensions' => [$dimension], 'rowLimit' => $limit, 'dataState' => 'all',
             ],
-        ]), 'Search Console queries');
+        ]), $what);
         $parsed = [];
-        foreach ($this->list($data['rows'] ?? [], 'Search Console queries') as $raw) {
-            $row = $this->object($raw, 'Search Console queries');
-            $keys = $this->list($row['keys'] ?? null, 'Search Console queries');
+        foreach ($this->list($data['rows'] ?? [], $what) as $raw) {
+            $row = $this->object($raw, $what);
+            $keys = $this->list($row['keys'] ?? null, $what);
             $text = $keys[0] ?? null;
-            if (count($keys) !== 1 || ! is_string($text) || trim($text) === '' || mb_strlen($text) > 1000 || isset($parsed[$text])) {
-                throw new ConnectorException('Search Console returned an invalid or duplicate query.');
+            if (count($keys) !== 1 || ! is_string($text) || trim($text) === '' || ($dimension === 'query' && mb_strlen($text) > 1000) || isset($parsed[$text])) {
+                throw new ConnectorException('Search Console returned an invalid or duplicate '.$dimension.'.');
             }
-            $impressions = $this->number($row['impressions'] ?? null, 'Search Console queries');
+            $impressions = $this->number($row['impressions'] ?? null, $what);
             $position = $row['position'] ?? null;
-            $parsed[$text] = ['clicks' => $this->number($row['clicks'] ?? null, 'Search Console queries'), 'impressions' => $impressions,
+            $parsed[$text] = ['clicks' => $this->number($row['clicks'] ?? null, $what), 'impressions' => $impressions,
                 'position' => $impressions > 0 && (is_int($position) || is_float($position)) && $position > 0 ? (float) $position : null];
         }
 

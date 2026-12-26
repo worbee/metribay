@@ -3,8 +3,10 @@
 namespace Metribay\Core\Metrics;
 
 use Illuminate\Support\Number;
+use Metribay\Core\Connectors\SearchLists;
 use Metribay\Core\Services\AudienceBreakdowns;
 use Metribay\Core\Services\ProviderCatalog;
+use Metribay\Core\Services\SearchBreakdowns;
 use Metribay\Core\Services\SearchQueries;
 
 /**
@@ -20,9 +22,9 @@ final class ProjectLayout
         'conversions' => ['conversions'],
         'product' => ['active_users', 'key_events'],
         'social' => ['followers'],
-        'search' => ['clicks', 'impressions', 'indexed_pages'],
-        'development' => ['commits', 'prs_merged', 'loc_changed', 'pipeline_runs_succeeded', 'pipeline_runs_failed', 'open_issues'],
-        'distribution' => ['downloads', 'release_downloads'],
+        'search' => ['clicks', 'impressions', 'ai_impressions', 'ai_clicks', 'profile_clicks', 'profile_impressions', 'indexed_pages'],
+        'development' => ['commits', 'prs_merged', 'loc_changed', 'pipeline_runs_succeeded', 'pipeline_runs_failed', 'open_issues', 'stars'],
+        'distribution' => ['downloads', 'active_installs', 'plugin_rating', 'release_downloads'],
         'content' => ['published_items', 'new_urls', 'published_urls'],
         'reliability' => ['monitor_status', 'uptime_24h', 'response_time_24h'],
         'page_speed' => ['lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'],
@@ -36,17 +38,18 @@ final class ProjectLayout
     /** A rise of these is bad. */
     public const LOWER_IS_BETTER = ['bounce_rate', 'open_issues', 'pipeline_runs_failed', 'response_time_24h', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'];
 
-    /** Metrics not every source can report (no goals, no engagement data, a Stripe currency without payments or subscriptions): without data in the period they are left out, not listed as empty. */
-    public const OPTIONAL = ['bounce_rate', 'avg_visit_duration', 'conversions', 'stripe_revenue', 'stripe_mrr', 'stripe_active_subscribers'];
+    /** Metrics not every source can report (no goals, no engagement data, a Stripe currency without payments or subscriptions, a plugin nobody rated) or that a source has only since a later version: without data in the period they are left out, not listed as empty. */
+    public const OPTIONAL = ['bounce_rate', 'avg_visit_duration', 'conversions', 'stripe_revenue', 'stripe_mrr', 'stripe_active_subscribers',
+        'ai_impressions', 'ai_clicks', 'active_installs', 'plugin_rating', 'stars'];
 
-    /** Breakdown blocks (AudienceBreakdowns::BLOCKS) shown at the end of a group. */
-    public const GROUP_BLOCKS = ['audience' => ['acquisition', 'locations'], 'conversions' => ['goals']];
+    /** Breakdown blocks (blocks()) shown at the end of a group. */
+    public const GROUP_BLOCKS = ['audience' => ['acquisition', 'locations'], 'conversions' => ['goals'], 'search' => [SearchBreakdowns::BLOCK]];
 
     /** Changes of these are never coloured. */
     public const NEUTRAL = ['loc_changed'];
 
     /** Snapshot counts shown as number tiles rather than charts. */
-    public const NUMBER_TILES = ['open_issues'];
+    public const NUMBER_TILES = ['open_issues', 'active_installs', 'plugin_rating'];
 
     /** Published page speed thresholds: [good up to, needs improvement up to]; the score counts upwards. */
     public const THRESHOLDS = ['score' => [90, 50], 'lcp' => [2500, 4000], 'inp' => [200, 500], 'cls' => [0.1, 0.25], 'tbt' => [200, 600]];
@@ -146,12 +149,12 @@ final class ProjectLayout
                     continue;
                 }
                 // Only tabs with rows; a block with none becomes a no-data line (Goals simply leave, like Conversions).
-                $dimensions = array_values(array_filter(AudienceBreakdowns::BLOCKS[$blockKey], fn (string $dimension): bool => collect($reports)->contains(fn (array $byDimension): bool => ($byDimension[$dimension]['rows'] ?? []) !== [])));
+                $dimensions = array_values(array_filter(self::blocks()[$blockKey], fn (string $dimension): bool => collect($reports)->contains(fn (array $byDimension): bool => ($byDimension[$dimension]['rows'] ?? []) !== [])));
                 if ($dimensions !== []) {
                     $blocks[] = ['key' => $blockKey, 'dimensions' => $dimensions, 'reports' => $reports];
                 } elseif ($key !== 'conversions') {
                     $first = collect($members)->firstWhere('id', array_key_first($reports));
-                    $lines[] = ['metric' => ['key' => $blockKey, 'label' => AudienceBreakdowns::BLOCK_LABELS[$blockKey], 'series' => []], 'source' => $first, 'label' => null, 'block' => true];
+                    $lines[] = ['metric' => ['key' => $blockKey, 'label' => self::blockLabels()[$blockKey], 'series' => []], 'source' => $first, 'label' => null, 'block' => true];
                 }
             }
             $queries = array_values(array_filter(array_map(fn (array $source): ?array => $source['queries'] ?? null, $members)));
@@ -229,6 +232,7 @@ final class ProjectLayout
             'percent' => [Number::format($value, $value >= 100 ? 0 : 2, locale: $locale), '%'],
             'ms' => $value >= 1000 ? [Number::format($value / 1000, 1, locale: $locale), 's'] : [Number::format($value, 0, locale: $locale), 'ms'],
             'score' => [Number::format($value, 0, locale: $locale), '/100'],
+            'rating' => [Number::format($value, 1, locale: $locale), '/5'],
             'ratio' => [Number::format($value, $value > 0 && $value < 0.01 ? 3 : 2, locale: $locale), null],
             'seconds' => [self::duration($value), null],
             default => [Number::format($value, fmod($value, 1) !== 0.0 ? 1 : 0, locale: $locale), null],
@@ -252,7 +256,7 @@ final class ProjectLayout
     {
         return match (true) {
             $key === SearchQueries::CHART_KEY => __('Top queries'),
-            isset(AudienceBreakdowns::BLOCK_LABELS[$key]) => __(AudienceBreakdowns::BLOCK_LABELS[$key]),
+            isset(self::blockLabels()[$key]) => __(self::blockLabels()[$key]),
             default => __(MetricRegistry::all()[$key]->label ?? $key),
         };
     }
@@ -265,7 +269,23 @@ final class ProjectLayout
      */
     private static function blockReports(array $source, string $block): array
     {
-        return array_intersect_key($source['breakdowns'][$block] ?? [], array_flip(AudienceBreakdowns::BLOCKS[$block]));
+        return array_intersect_key($source['breakdowns'][$block] ?? [], array_flip(self::blocks()[$block]));
+    }
+
+    /**
+     * Every breakdown block, which is also its hidden-chart key, and the dimensions it shows as tabs.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function blocks(): array
+    {
+        return AudienceBreakdowns::BLOCKS + [SearchBreakdowns::BLOCK => SearchLists::DIMENSIONS];
+    }
+
+    /** @return array<string, string> */
+    private static function blockLabels(): array
+    {
+        return AudienceBreakdowns::BLOCK_LABELS + [SearchBreakdowns::BLOCK => SearchBreakdowns::LABEL];
     }
 
     /**

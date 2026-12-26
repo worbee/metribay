@@ -32,7 +32,7 @@ final class MonthlyReportRules
     private const FAMILIES = [
         'revenue' => ['paddle_revenue', 'paddle_mrr', 'paddle_active_subscribers', 'stripe_revenue', 'stripe_mrr', 'stripe_active_subscribers', 'store_revenue', 'store_orders'],
         'audience' => ['visitors', 'visits', 'pageviews', 'active_users'],
-        'search' => ['clicks', 'impressions'],
+        'search' => ['clicks', 'impressions', 'ai_impressions', 'ai_clicks'],
     ];
 
     /** Figures at the top of the page, in this order. */
@@ -40,7 +40,7 @@ final class MonthlyReportRules
 
     /** Rates, rolling 28-day field data, uptime and counts that describe work rather than results never lead a summary. */
     private const NEVER_LEAD = ['bounce_rate', 'avg_visit_duration', 'uptime_24h', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls',
-        'open_issues', 'loc_changed', 'published_urls', 'indexed_pages', 'pipeline_runs_succeeded'];
+        'open_issues', 'loc_changed', 'published_urls', 'indexed_pages', 'pipeline_runs_succeeded', 'active_installs', 'plugin_rating'];
 
     private const KPI_LIMIT = 6;
 

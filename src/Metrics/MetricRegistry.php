@@ -16,7 +16,7 @@ final class MetricRegistry
     private const NON_ADDITIVE = ['visitors', 'active_users', 'bounce_rate', 'avg_visit_duration'];
 
     /** Values that mean nothing added up (a status, a percentage, a score, the pages one engine indexed): one source at a time. */
-    private const NEVER = ['indexed_pages', 'monitor_status', 'uptime_24h', 'response_time_24h', 'lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'];
+    private const NEVER = ['indexed_pages', 'plugin_rating', 'monitor_status', 'uptime_24h', 'response_time_24h', 'lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'];
 
     /**
      * How a metric's sources combine on one chart: "sum" (separate counts, such as Google and Bing clicks, add up to
@@ -52,6 +52,11 @@ final class MetricRegistry
             ['avg_visit_duration', 'Average visit duration', 'seconds', 'ratio', false, ['visit_duration', 'visits', 1.0]],
             ['conversions', 'Conversions', 'count', 'sum'],
             ['impressions', 'Impressions', 'count', 'sum'], ['clicks', 'Clicks', 'count', 'sum'], ['downloads', 'Downloads', 'count', 'sum'],
+            // Part of the clicks and impressions above, not on top of them.
+            ['ai_impressions', 'Google AI impressions', 'count', 'sum'], ['ai_clicks', 'Google AI clicks', 'count', 'sum'],
+            // Search Console properties of a YouTube, Instagram, TikTok or X profile: never the website's own clicks.
+            ['profile_impressions', 'Profile impressions', 'count', 'sum'], ['profile_clicks', 'Profile clicks', 'count', 'sum'],
+            ['active_installs', 'Active installs', 'count', 'latest', true], ['plugin_rating', 'Plugin rating', 'rating', 'latest', true],
             ['release_downloads', 'Release downloads', 'count', 'latest', true],
             ['followers', 'Followers', 'count', 'latest', true],
             ['active_users', 'Active users', 'count', 'period'], ['key_events', 'Key events', 'count', 'sum'],
@@ -59,7 +64,7 @@ final class MetricRegistry
             ['new_urls', 'New URLs detected', 'count', 'sum'],
             ['indexed_pages', 'Indexed pages', 'count', 'latest'], ['commits', 'Commits', 'count', 'sum'], ['prs_merged', 'PRs merged', 'count', 'sum'],
             ['loc_changed', 'Lines changed', 'lines', 'sum'],
-            ['pipeline_runs_succeeded', 'Pipeline runs succeeded', 'count', 'sum'], ['pipeline_runs_failed', 'Pipeline runs failed', 'count', 'sum'], ['open_issues', 'Open issues', 'count', 'latest', true],
+            ['pipeline_runs_succeeded', 'Pipeline runs succeeded', 'count', 'sum'], ['pipeline_runs_failed', 'Pipeline runs failed', 'count', 'sum'], ['open_issues', 'Open issues', 'count', 'latest', true], ['stars', 'GitHub stars', 'count', 'latest', true],
             ['paddle_revenue', 'Paddle net revenue', 'currency', 'sum'], ['paddle_mrr', 'Monthly recurring revenue', 'currency', 'latest', true],
             ['paddle_active_subscribers', 'Active paying subscribers', 'count', 'latest', true],
             // Labels name the provider, because a project can follow both billing systems.

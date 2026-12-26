@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.0 — 2026-12-26
+
+- **Google AI features.** Search Console data sources record **Google AI impressions** and **Google AI clicks**: how often the site appeared in AI Overviews and AI Mode, and how often someone clicked. Google already counts both in the site's impressions and clicks, so they are charts of their own and never added to them. Google reports them from 18 May 2026; an existing data source reads that history at its next sync.
+- **Top pages, countries and devices.** The **Search** group has a new table with clicks, impressions, CTR and average position for each page, country and device, compared with the days before. It covers the last 7, 30 or 90 days and refreshes about once a day. Bing reports pages only. Pages are counted one by one, so together they can exceed the site's total.
+- **Social profiles from Search Console.** A YouTube, Instagram, TikTok or X property can be added as a data source next to the website. It has its own **Profile impressions** and **Profile clicks**, and stays out of the website's search totals, project findings, monthly report queries and project index.
+- **GitHub stars**, and **Active installs** and **Plugin rating** from WordPress.org. All three are daily snapshots from the first sync on: GitHub and WordPress.org don't offer a history. WordPress.org rounds installs down, and a plugin without ratings has no rating.
+- When the AI figures or a top list can't be read, the other metrics are still saved and the stored lists stay.
+- For hosts: one new table, `search_breakdowns` (run the migration), and new `CollectionResult` fields `searchLists` and `searchDimensions`, `SourceConfiguration::$storedMetrics`, `Source::isSocialProfile()` and the `Source::searchSites()` scope. Use that scope instead of `kind = gsc` for anything about the website's own search traffic. Publish the new assets.
+- Seventeen new strings in all twelve languages. The sample portfolio includes all of it.
+
 ## 2.4.3 — 2026-12-26
 
 - **The first import appears by itself.** While a data source waits for its first import, the project page and the overview refresh every five seconds, for up to ten minutes, then hourly as before. The page promised this already but only refreshed after an hour.

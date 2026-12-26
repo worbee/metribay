@@ -16,6 +16,7 @@ use Metribay\Core\Models\BreakdownRow;
 use Metribay\Core\Models\Connection;
 use Metribay\Core\Models\DailyMetric;
 use Metribay\Core\Models\Project;
+use Metribay\Core\Models\SearchBreakdown;
 use Metribay\Core\Models\Source;
 use Metribay\Core\Models\Workspace;
 use Metribay\Core\Services\Collector;
@@ -261,6 +262,47 @@ class CollectionPipelineTest extends TestCase
             app(Collector::class)->run($source);
             $this->assertSame(108, $lists);
             $this->assertSame(6, BreakdownRow::query()->count());
+        });
+    }
+
+    public function test_search_console_refreshes_its_lists_once_a_day_and_reads_ai_history_once(): void
+    {
+        $this->scoped(function () {
+            $project = Project::create(['name' => 'Example', 'slug' => 'example']);
+            $connection = new Connection(['name' => 'Google', 'kind' => 'gsc', 'workspace_id' => $this->workspace->id]);
+            $connection->storeSecrets(['client_id' => 'fixture', 'client_secret' => 'fixture', 'refresh_token' => 'fixture']);
+            $connection->save();
+            $source = Source::create(['project_id' => $project->id, 'connection_id' => $connection->id, 'kind' => 'gsc', 'label' => 'Search', 'config' => ['site_url' => 'sc-domain:example.com', 'days' => 90],
+                'identity_hash' => str_repeat('g', 64), 'reporting_timezone' => 'America/Los_Angeles']);
+            $date = CarbonImmutable::now('America/Los_Angeles')->subDays(3)->toDateString();
+            $pages = 0;
+            $ai = [];
+            Http::fake(function (Request $request) use (&$pages, &$ai, $date) {
+                if (str_contains($request->url(), '/token')) {
+                    return Http::response(['access_token' => 'token']);
+                }
+                if (str_ends_with($request->url(), '/sites')) {
+                    return Http::response(['siteEntry' => [['siteUrl' => 'sc-domain:example.com', 'permissionLevel' => 'siteOwner']]]);
+                }
+                if ($request['dimensions'] === ['page']) {
+                    $pages++;
+
+                    return Http::response(['rows' => [['keys' => ['https://example.com/a'], 'clicks' => 1, 'impressions' => 9, 'position' => 3.0]]]);
+                }
+                if (($request->data()['scope'] ?? null) === 'generativeAi') {
+                    $ai[] = $request['startDate'];
+                }
+
+                return Http::response($request['dimensions'] === ['date'] ? ['rows' => [['keys' => [$date], 'clicks' => 1, 'impressions' => 9]]] : []);
+            });
+            $this->assertSame('success', app(Collector::class)->run($source)->status);
+            $this->assertSame(6, $pages, 'Three windows and the three before them.');
+            $this->assertSame(6, SearchBreakdown::query()->count());
+            $this->travel(4)->hours();
+            $this->assertSame('success', app(Collector::class)->run($source->refresh())->status);
+            $this->assertSame(6, $pages);
+            $this->assertGreaterThan($ai[0], $ai[1], 'Later syncs read recent AI days only.');
+            $this->assertSame(1, DailyMetric::query()->where('metric', 'ai_impressions')->count());
         });
     }
 }

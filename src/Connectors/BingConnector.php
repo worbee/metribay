@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Metribay\Core\Connectors;
 
 use Carbon\CarbonImmutable;
+use Closure;
 
 final class BingConnector extends AbstractConnector
 {
@@ -42,8 +43,20 @@ final class BingConnector extends AbstractConnector
         }
 
         [$queries, $months] = $this->queries($site, $key, $source->archivedQueryMonths);
+        $lists = [];
+        $dimensions = [];
+        $errors = [];
+        if ($source->breakdownLists) {
+            // Extra: when pages cannot be read, everything above is saved and the stored pages stay.
+            try {
+                $lists = $this->pages($site, $key);
+                $dimensions = ['page'];
+            } catch (ConnectorException $exception) {
+                $errors['page'] = $exception->getMessage();
+            }
+        }
 
-        return new CollectionResult(daily: $daily, queries: $queries, queryMonths: $months);
+        return new CollectionResult(daily: $daily, queries: $queries, queryMonths: $months, breakdownErrors: $errors, searchLists: $lists, searchDimensions: $dimensions);
     }
 
     /** The .NET suffix describes the source offset; epoch milliseconds are absolute UTC. */
@@ -65,38 +78,85 @@ final class BingConnector extends AbstractConnector
      */
     private function queries(string $site, string $key, array $archived = []): array
     {
-        $data = $this->json($this->http->request('GET', 'https://ssl.bing.com/webmaster/api.svc/json/GetQueryStats', [
-            'query' => ['siteUrl' => $site, 'apikey' => $key],
-        ]), 'Bing queries');
-        $weeks = [];
-        foreach ($this->list($data['d'] ?? null, 'Bing queries') as $raw) {
-            $row = $this->object($raw, 'Bing queries');
-            $text = $row['Query'] ?? null;
+        $weeks = $this->weeks($site, $key, 'GetQueryStats', 'Bing queries', function (mixed $text): string {
             if (! is_string($text) || trim($text) === '' || mb_strlen($text) > 1000) {
                 throw new ConnectorException('Bing returned an invalid query.');
             }
+
+            return $text;
+        });
+
+        return $weeks === [] ? [[], []] : [array_map(fn (array $row): array => ['query' => $row['item']] + array_diff_key($row, ['item' => true]), $this->windows($weeks, GscConnector::QUERY_LIMIT, GscConnector::QUERY_LIMIT)), $this->months($weeks, $archived)];
+    }
+
+    /**
+     * Top pages in the same weekly windows as the queries. Bing names the page in the field it uses for a query.
+     *
+     * @return list<array{dimension: string, days: int, previous: bool, start_date: string, end_date: string, item: string, clicks: float, impressions: float, position: float|null, is_partial: bool}>
+     */
+    private function pages(string $site, string $key): array
+    {
+        $weeks = $this->weeks($site, $key, 'GetPageStats', 'Bing pages', function (mixed $page): ?string {
+            if (! is_string($page) || trim($page) === '') {
+                throw new ConnectorException('Bing returned an invalid page.');
+            }
+
+            return SearchLists::item('page', $page);
+        });
+
+        return $weeks === [] ? [] : array_map(fn (array $row): array => ['dimension' => 'page'] + $row, $this->windows($weeks, SearchLists::LIMIT, SearchLists::PREVIOUS_LIMIT));
+    }
+
+    /**
+     * Weekly rows of one Bing report.
+     *
+     * @param  Closure(mixed): (string|null)  $item  Validates the row's name; null leaves the row out.
+     * @return list<array{date: string, query: string, clicks: float, impressions: float, position: float|null}>
+     */
+    private function weeks(string $site, string $key, string $method, string $what, Closure $item): array
+    {
+        $data = $this->json($this->http->request('GET', 'https://ssl.bing.com/webmaster/api.svc/json/'.$method, [
+            'query' => ['siteUrl' => $site, 'apikey' => $key],
+        ]), $what);
+        $weeks = [];
+        foreach ($this->list($data['d'] ?? null, $what) as $raw) {
+            $row = $this->object($raw, $what);
+            $text = $item($row['Query'] ?? null);
+            if ($text === null) {
+                continue;
+            }
             $position = $row['AvgImpressionPosition'] ?? null;
-            $weeks[] = ['date' => $this->dotNetDate($row['Date'] ?? null), 'query' => $text, 'clicks' => (float) $this->count($row['Clicks'] ?? null, 'Bing queries'),
-                'impressions' => (float) $this->count($row['Impressions'] ?? null, 'Bing queries'), 'position' => (is_int($position) || is_float($position)) && $position > 0 ? (float) $position : null];
+            $weeks[] = ['date' => $this->dotNetDate($row['Date'] ?? null), 'query' => $text, 'clicks' => (float) $this->count($row['Clicks'] ?? null, $what),
+                'impressions' => (float) $this->count($row['Impressions'] ?? null, $what), 'position' => (is_int($position) || is_float($position)) && $position > 0 ? (float) $position : null];
         }
-        if ($weeks === []) {
-            return [[], []];
-        }
+
+        return $weeks;
+    }
+
+    /**
+     * The latest 1, 4 and 13 weeks and the weeks before each.
+     *
+     * @param  non-empty-list<array{date: string, query: string, clicks: float, impressions: float, position: float|null}>  $weeks
+     * @return list<array{days: int, previous: bool, start_date: string, end_date: string, item: string, clicks: float, impressions: float, position: float|null, is_partial: bool}>
+     */
+    private function windows(array $weeks, int $limit, int $previousLimit): array
+    {
         $end = CarbonImmutable::parse(max(array_column($weeks, 'date')));
         $rows = [];
         foreach (self::QUERY_WEEKS as $days => $count) {
             $start = $end->subDays(7 * $count - 1);
             $previousEnd = $start->subDay();
-            $current = $this->sum($weeks, $start, $end);
-            $previous = array_intersect_key($this->sum($weeks, $previousEnd->subDays(7 * $count - 1), $previousEnd), $current);
-            foreach ([[$current, false, $start, $end], [$previous, true, $previousEnd->subDays(7 * $count - 1), $previousEnd]] as [$set, $isPrevious, $from, $to]) {
+            $previousStart = $previousEnd->subDays(7 * $count - 1);
+            $current = $this->sum($weeks, $start, $end, $limit);
+            $previous = array_intersect_key($this->sum($weeks, $previousStart, $previousEnd, $previousLimit), $current);
+            foreach ([[$current, false, $start, $end], [$previous, true, $previousStart, $previousEnd]] as [$set, $isPrevious, $from, $to]) {
                 foreach ($set as $text => $row) {
-                    $rows[] = ['days' => $days, 'previous' => $isPrevious, 'start_date' => $from->toDateString(), 'end_date' => $to->toDateString(), 'query' => (string) $text] + $row + ['is_partial' => false];
+                    $rows[] = ['days' => $days, 'previous' => $isPrevious, 'start_date' => $from->toDateString(), 'end_date' => $to->toDateString(), 'item' => (string) $text] + $row + ['is_partial' => false];
                 }
             }
         }
 
-        return [$rows, $this->months($weeks, $archived)];
+        return $rows;
     }
 
     /**

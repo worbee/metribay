@@ -124,7 +124,13 @@ class ResourceDiscovery extends AbstractConnector
                 if (in_array($kind, ['gsc', 'bing'], true)) {
                     $domain = str_starts_with($id, 'sc-domain:') ? substr($id, 10) : (parse_url($id, PHP_URL_HOST) ?: '');
                 }
-                $out[] = ['id' => $id, 'name' => html_entity_decode(strip_tags((string) ($row['name'] ?? $row['friendly_name'] ?? $id)), ENT_QUOTES), 'domain' => $domain, 'timezone' => $kind === 'gsc' ? 'America/Los_Angeles' : 'UTC'];
+                $name = (string) ($row['name'] ?? $row['friendly_name'] ?? $id);
+                if ($kind === 'gsc' && GscConnector::isPlatform($id)) {
+                    $handle = is_array($row['platformProperty'] ?? null) ? ($row['platformProperty']['handle'] ?? null) : null;
+                    $name = GscConnector::platformName($id, is_string($handle) ? $handle : null);
+                    $domain = '';
+                }
+                $out[] = ['id' => $id, 'name' => html_entity_decode(strip_tags($name), ENT_QUOTES), 'domain' => $domain, 'timezone' => $kind === 'gsc' ? 'America/Los_Angeles' : 'UTC'];
             }
             $cursor = (string) ($data['nextPageToken'] ?? '');
             $more = match ($kind) {

@@ -52,7 +52,7 @@
                 @include($card['size'] === 'strip' ? 'metribay::partials/metric-strip' : 'metribay::partials/metric', ['card' => $card, 'groupKey' => $group['key'], 'first' => $loop->first, 'last' => $loop->last])
             @endforeach
             @if($group['queries'])@include('metribay::partials/search-queries', ['group' => $group])@endif
-            @foreach($group['blocks'] ?? [] as $block)@include('metribay::partials/breakdowns', ['group' => $group, 'block' => $block])@endforeach
+            @foreach($group['blocks'] ?? [] as $block)@include($block['key'] === \Metribay\Core\Services\SearchBreakdowns::BLOCK ? 'metribay::partials/search-breakdowns' : 'metribay::partials/breakdowns', ['group' => $group, 'block' => $block])@endforeach
             @if($zeros)@include('metribay::partials/metric-lines', ['items' => $zeros, 'kind' => 'zero', 'groupKey' => $group['key']])@endif
             @if($group['lines'])@include('metribay::partials/metric-lines', ['items' => $group['lines'], 'kind' => 'empty', 'groupKey' => $group['key']])@endif
         </div>

@@ -582,6 +582,7 @@
     .chart-empty { display: flex; align-items: center; flex: 1 0 auto; min-height: 28px; margin-top: 8px; color: var(--text-muted); font-size: 11px; }
     .metric-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; min-height: 18px; margin-top: 6px; color: var(--text-muted); font-size: 10.5px; }
     .metric-foot > span { white-space: nowrap; }
+    .metric-foot > .metric-note { min-width: 0; white-space: normal; }
     .coverage-gap { color: var(--warning); }
     /* Closed disclosures must not keep a layout box. Current Chromium reports display:block for that content and a wide table then scrolls the page. */
     details:not([open]) > :not(summary) { display: none; }
@@ -613,8 +614,9 @@
     .project-group.is-compact .group-head h2 { font-size: 15px; }
     .project-group.is-compact .group-sources { margin-top: 0; }
     .project-group.is-compact > .group-notice, .project-group.is-compact > .notice { margin-top: 10px; }
-    .segmented { display: inline-flex; flex-wrap: wrap; padding: 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
+    .segmented { display: inline-flex; flex-wrap: wrap; max-width: 100%; padding: 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }
     .segmented button, .segmented a { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 4px; font-size: 11px; color: var(--text-secondary); white-space: nowrap; }
+    .segmented button[data-query-source] { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     .segmented button:hover, .segmented a:hover { color: var(--text); }
     .segmented [aria-selected='true'], .segmented [aria-pressed='true'], .segmented [aria-current='page'] { background: var(--surface-hover); color: var(--text); font-weight: 600; }
     .segmented-count { font-weight: 400; color: var(--text-muted); font-variant-numeric: tabular-nums; }
@@ -629,7 +631,7 @@
     .query-table { width: 100%; border-collapse: collapse; }
     .query-table .query-text { width: 100%; max-width: 0; min-width: 150px; font-weight: 400; }
     .query-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
-    .query-cell > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+    .query-cell > :is(a, span):first-child { overflow: hidden; text-overflow: ellipsis; }
     .query-table td .cell-change { margin-left: 6px; }
     .query-more { margin-top: 8px; font-size: 11px; }
     .query-empty { padding: 6px 0 4px; color: var(--text-muted); font-size: 12px; }

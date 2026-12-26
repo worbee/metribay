@@ -65,7 +65,7 @@ final class SamplePortfolio
                     ['send invoice by email', 19.2], ['invoice generator', 23.5], ['freelancer tax checklist', 21.4], ['invoice template word', 31.0],
                 ]), ['coverage' => 0.58]),
             $sources->github('tallybird/app', fn (int $ago, CarbonImmutable $date): float => 3.2 * Calendar::weekday($date, 0.45) * Calendar::holiday($date, 0.8),
-                ['repository' => 'tallybird/app', 'prs' => 0.12, 'loc' => 38, 'issues' => ['start' => 12, 'opened' => 0.42, 'closed' => 0.42], 'connected' => 160,
+                ['repository' => 'tallybird/app', 'prs' => 0.12, 'loc' => 38, 'issues' => ['start' => 12, 'opened' => 0.42, 'closed' => 0.42], 'connected' => 160, 'stars' => [38, 0.12],
                     'releases' => $releases, 'deployments' => ['environment' => 'production', 'chance' => 0.55]]),
             $sources->paddle(),
             $sources->postHog('Tallybird app', ['project_id' => '48213', 'days' => 180], $app, ['viewers' => 0.93, 'returning' => 1.35, 'pages' => 6.4, 'loyalty' => 1.15, 'timezone' => 'Europe/Berlin']),
@@ -109,7 +109,7 @@ final class SamplePortfolio
             $sources->downloads('quillform', fn (int $ago, CarbonImmutable $date): float => 640 * Shape::growth($ago, [[400, 0.78], [200, 0.9], [0, 1.05]])
                 * Calendar::weekday($date, 0.72) * Calendar::holiday($date, 0.4), $updates, [131]),
             $sources->github('quillform/quillform', fn (int $ago, CarbonImmutable $date): float => 2.4 * Calendar::weekday($date, 0.3) * Calendar::holiday($date, 0.85),
-                ['repository' => 'quillform/quillform', 'prs' => 0.55, 'loc' => 52, 'issues' => ['start' => 41, 'opened' => 1.3, 'closed' => 1.25], 'connected' => 190, 'releases' => $releases]),
+                ['repository' => 'quillform/quillform', 'prs' => 0.55, 'loc' => 52, 'issues' => ['start' => 41, 'opened' => 1.3, 'closed' => 1.25], 'connected' => 190, 'releases' => $releases, 'stars' => [1840, 2.1]]),
             $sources->releaseDownloads('quillform/quillform', 180, 86000),
             $sources->stripe(150),
             $sources->search('gsc', 'sc-domain:quillform.example', ['site_url' => 'sc-domain:quillform.example', 'days' => 180],
@@ -157,7 +157,7 @@ final class SamplePortfolio
 
         return new SampleProject('Driftwood', 'driftwood', 'driftwood.example', 'Open-source maintainers', [
             $sources->github('driftwood-js/driftwood', fn (int $ago, CarbonImmutable $date): float => 6.5 * Calendar::weekday($date, 0.35) * Calendar::holiday($date, 0.75),
-                ['repository' => 'driftwood-js/driftwood', 'prs' => 0.85, 'loc' => 64, 'issues' => ['start' => 118, 'opened' => 3.5, 'closed' => 3.0], 'connected' => 300, 'releases' => $releases]),
+                ['repository' => 'driftwood-js/driftwood', 'prs' => 0.85, 'loc' => 64, 'issues' => ['start' => 118, 'opened' => 3.5, 'closed' => 3.0], 'connected' => 300, 'releases' => $releases, 'stars' => [9200, 7.5]]),
             $sources->analytics('umami', 'driftwood.example', ['website_id' => '0e6f2a9b-3c1d-4b8e-a5f7-91d2c4e6b803', 'days' => 180],
                 fn (int $ago, CarbonImmutable $date): float => 1350 * $shape($ago, $date) * Shape::spike($ago, 39, 2.4, 1.6), ['pages' => 2.9, 'returning' => 1.25, 'loyalty' => 0.3]),
             $sources->search('gsc', 'sc-domain:driftwood.example', ['site_url' => 'sc-domain:driftwood.example', 'days' => 180],
@@ -280,6 +280,13 @@ final class SamplePortfolio
             $sources->search('bing', 'https://switchbackjournal.example/', ['site_url' => 'https://switchbackjournal.example/', 'days' => 180],
                 fn (int $ago, CarbonImmutable $date): float => 5000 * $shape($ago, $date), $queries,
                 ['coverage' => 0.5, 'rare' => 0.35, 'indexed' => fn (int $ago): float => 380 + 3 * intdiv(45 * ($this->days - $ago), $this->days)]),
+            // Verified as a Search Console platform property ten weeks ago; Google has nothing from before that day.
+            $sources->search('gsc', 'YouTube · switchbackjournal', ['site_url' => 'sc-creator-profile:youtube.com/channel/switchbackjournal-sample', 'days' => 180],
+                fn (int $ago, CarbonImmutable $date): float => 420 * $shape($ago, $date) * Shape::growth($ago, [[70, 0.6], [0, 1.1]]),
+                $this->queries([
+                    ['how to pack a backpack', 5.2], ['hiking boots vs trail runners', 6.1], ['how to use trekking poles', 4.4], ['layering for cold weather hiking', 7.3],
+                    ['tie hiking boots for downhill', 3.8], ['ultralight tent review', 9.2], ['switchback journal youtube', 1.0, ['brand' => true, 'weight' => 0.4]],
+                ], 0.9), ['coverage' => 0.8, 'first' => 70]),
         ], [
             $this->event(250, 'Site redesign', 'blue', 'Faster article template and a new navigation.'),
             $this->event(160, 'Summer trail guides series', 'green'),
@@ -305,7 +312,7 @@ final class SamplePortfolio
             $sources->pageSpeed(fn (int $ago): array => ['lcp' => $ago <= 35 ? 3500 : 4100, 'tbt' => 150, 'cls' => 0.01],
                 ['url' => 'https://kestrelphoto.example/', 'strategy' => 'mobile', 'connected' => 100, 'field' => 'none']),
             $sources->github('kestrel/site', fn (int $ago, CarbonImmutable $date): float => 0.6 * Calendar::weekday($date, 1.8) * Calendar::holiday($date, -0.6),
-                ['repository' => 'kestrel/site', 'prs' => 0.05, 'loc' => 30, 'issues' => ['start' => 3, 'opened' => 0.05, 'closed' => 0.05], 'connected' => 380, 'releases' => []]),
+                ['repository' => 'kestrel/site', 'prs' => 0.05, 'loc' => 30, 'issues' => ['start' => 3, 'opened' => 0.05, 'closed' => 0.05], 'connected' => 380, 'releases' => [], 'stars' => [4, 0.01]]),
         ], [
             $this->event(140, 'Photo featured on a forum', 'green'),
             $this->event(64, 'Umami server upgrade', 'amber', 'The tracker was offline for two days; those days have no data.'),

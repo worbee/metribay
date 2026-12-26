@@ -11,13 +11,13 @@ use Metribay\Core\Models\Workspace;
 
 /**
  * Permanently deletes projects with everything that belongs to them: data sources, metric history,
- * top queries and their monthly archive, sync runs, events and hidden charts. Rows are deleted
+ * top queries and their monthly archive, search and audience top lists, sync runs, events and hidden charts. Rows are deleted
  * explicitly so the result does not depend on the database enforcing cascading foreign keys.
  */
 class DataDeletion
 {
     /** Tables whose rows belong to exactly one data source. */
-    private const SOURCE_TABLES = ['daily_metrics', 'period_metrics', 'sitemap_urls', 'search_queries', 'channel_days', 'breakdown_rows', 'sync_runs'];
+    private const SOURCE_TABLES = ['daily_metrics', 'period_metrics', 'sitemap_urls', 'search_queries', 'search_breakdowns', 'channel_days', 'breakdown_rows', 'sync_runs'];
 
     public function project(Workspace $workspace, int $projectId): void
     {

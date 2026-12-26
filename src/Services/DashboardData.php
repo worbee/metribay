@@ -643,7 +643,7 @@ class DashboardData
         }
 
         return match (MetricRegistry::get($metric)->unit) {
-            'ratio' => Number::format($value, 3, locale: app()->getLocale()), 'seconds' => Number::format($value, 0, locale: app()->getLocale()).' s', 'score' => Number::format($value, 0, locale: app()->getLocale()).'/100', 'percent' => Number::format($value, 2, locale: app()->getLocale()).'%', 'ms' => Number::format($value, 1, locale: app()->getLocale()).' ms',default => Number::format($value, 0, locale: app()->getLocale())
+            'ratio' => Number::format($value, 3, locale: app()->getLocale()), 'seconds' => Number::format($value, 0, locale: app()->getLocale()).' s', 'score' => Number::format($value, 0, locale: app()->getLocale()).'/100', 'rating' => Number::format($value, 1, locale: app()->getLocale()).'/5', 'percent' => Number::format($value, 2, locale: app()->getLocale()).'%', 'ms' => Number::format($value, 1, locale: app()->getLocale()).' ms',default => Number::format($value, 0, locale: app()->getLocale())
         };
     }
 
