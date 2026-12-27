@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.6.0 — 2026-12-27
 
 - **Start a project with just a website address.** **Add project** asks for the address and needs no other account. Metribay finds the sitemap (from `robots.txt`, then the usual places), adds it, and adds page speed when the host runs the PageSpeed key. The sitemap's events start off, so a new project doesn't open with hundreds of them; turn them on in **Manage data source**. It keeps the host the site answers on, with or without `www.`, because Google's field data belongs to that address. Creating a project by name is still there, one click below.
 - **Follow a competitor.** The next step asks for one competitor's website and follows its sitemap: how many pages they add, when, and links to the ten newest. A new **Competitors** group shows it. The pages have metrics of their own (`competitor_new_urls`, `competitor_urls`), never become events, and stay out of the project's content totals and the report's summary. The page is also linked from sitemap setup and from a new suggestion on the project index.
