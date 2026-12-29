@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.1 — 2026-12-29
+
+- **Security updates for the standalone host and the Docker image.** Livewire 4.4.14 fixes a critical remote code execution flaw in paginated components (GHSA-cj62-77f8-5j8p). Core's own components don't use pagination, but a host that adds one is affected. egulias/email-validator 4.0.7 fixes two high-severity flaws in checking email addresses, one of them SMTP command injection (GHSA-gqww-hx7q-rvqm, GHSA-8fc8-4g95-gg3h). league/commonmark 2.12.1 (medium) and nette/utils 4.1.7 (low) are updated too.
+- If you install Core as a Composer package, run `composer update livewire/livewire egulias/email-validator league/commonmark nette/utils` in your own app.
+- No change to the package's code, assets or strings. No migration.
+
 ## 2.6.0 — 2026-12-27
 
 - **Start a project with just a website address.** **Add project** asks for the address and needs no other account. Metribay finds the sitemap (from `robots.txt`, then the usual places), adds it, and adds page speed when the host runs the PageSpeed key. The sitemap's events start off, so a new project doesn't open with hundreds of them; turn them on in **Manage data source**. It keeps the host the site answers on, with or without `www.`, because Google's field data belongs to that address. Creating a project by name is still there, one click below.
