@@ -36,13 +36,18 @@ final class LinkPage
         if (in_array($response->status(), [404, 410], true)) {
             return [];
         }
-        if (! $response->ok() || strlen($response->body()) > 128_000) {
+        if (! $response->ok() || strlen($response->body()) > 128_000
+            || str_contains(strtolower($response->header('Content-Type')), 'text/html') || str_starts_with(ltrim($response->body(), "\xEF\xBB\xBF \r\n\t"), '<')) {
             return null;
         }
         $rules = [];
         foreach (preg_split('/\R/', $response->body()) ?: [] as $line) {
             if (preg_match('/^\s*disallow\s*:\s*([^#]+)/i', $line, $match) && trim($match[1]) !== '') {
-                $rules[] = trim($match[1]);
+                $rule = trim($match[1]);
+                if (count($rules) >= 1024 || strlen($rule) > 2048 || substr_count(rawurldecode($rule), '*') > 32) {
+                    return null; // Unusually large or complex rules are not safe to sample.
+                }
+                $rules[] = $rule;
             }
         }
 
@@ -53,11 +58,19 @@ final class LinkPage
     public static function allowed(string $url, array $rules): bool
     {
         $path = (string) (parse_url($url, PHP_URL_PATH) ?: '/');
+        // A server or HTTP client may decode an escaped path or normalize dot segments.
+        // Check all of those forms. A conservative match is safer than crawling a disallowed URL.
+        $decoded = rawurldecode($path);
+        $paths = array_unique([$path, $decoded, UriResolver::removeDotSegments($path), UriResolver::removeDotSegments($decoded)]);
         foreach ($rules as $rule) {
-            $end = str_ends_with($rule, '$');
-            $pattern = str_replace('\\*', '.*', preg_quote($end ? substr($rule, 0, -1) : $rule, '~'));
-            if (preg_match('~^'.$pattern.($end ? '$' : '').'~', $path)) {
-                return false;
+            foreach (array_unique([$rule, rawurldecode($rule)]) as $variant) {
+                $end = str_ends_with($variant, '$');
+                $pattern = str_replace('\\*', '.*', preg_quote($end ? substr($variant, 0, -1) : $variant, '~'));
+                foreach ($paths as $candidate) {
+                    if (preg_match('~^'.$pattern.($end ? '$' : '').'~', $candidate) !== 0) {
+                        return false;
+                    }
+                }
             }
         }
 
@@ -68,7 +81,7 @@ final class LinkPage
     public function read(string $url): ?array
     {
         $response = $this->http->request('GET', $url, ['headers' => ['Accept' => 'text/html']], 5);
-        if (! $response->ok() || ! str_contains(strtolower($response->header('Content-Type')), 'text/html') || str_contains(strtolower($response->header('X-Robots-Tag')), 'noindex')) {
+        if (! $response->ok() || ! str_contains(strtolower($response->header('Content-Type')), 'text/html') || self::noIndex($response->header('X-Robots-Tag'))) {
             return null;
         }
 
@@ -84,16 +97,25 @@ final class LinkPage
         }
         $xpath = new DOMXPath($dom);
         foreach ($xpath->query('//meta[translate(@name,"ABCDEFGHIJKLMNOPQRSTUVWXYZ","abcdefghijklmnopqrstuvwxyz")="robots" or translate(@name,"ABCDEFGHIJKLMNOPQRSTUVWXYZ","abcdefghijklmnopqrstuvwxyz")="googlebot"]') ?: [] as $meta) {
-            if ($meta instanceof DOMElement && str_contains(strtolower($meta->getAttribute('content')), 'noindex')) {
+            if ($meta instanceof DOMElement && self::noIndex($meta->getAttribute('content'))) {
                 return null;
             }
         }
-        foreach ($xpath->query('//link[translate(@rel,"ABCDEFGHIJKLMNOPQRSTUVWXYZ","abcdefghijklmnopqrstuvwxyz")="canonical"]') ?: [] as $canonical) {
-            if ($canonical instanceof DOMElement && self::resolve($url, $canonical->getAttribute('href')) !== $url) {
+        $base = $url;
+        $baseElement = $xpath->query('//base[@href]')->item(0);
+        if ($baseElement instanceof DOMElement && trim($baseElement->getAttribute('href')) !== '') {
+            $resolved = self::resolve($url, $baseElement->getAttribute('href'));
+            if ($resolved === null || strcasecmp((string) parse_url($resolved, PHP_URL_HOST), (string) parse_url($url, PHP_URL_HOST)) !== 0) {
+                return null;
+            }
+            $base = $resolved;
+        }
+        foreach ($xpath->query('//link[contains(concat(" ",normalize-space(translate(@rel,"ABCDEFGHIJKLMNOPQRSTUVWXYZ","abcdefghijklmnopqrstuvwxyz"))," "), " canonical ")]') ?: [] as $canonical) {
+            if ($canonical instanceof DOMElement && self::resolve($base, $canonical->getAttribute('href')) !== $url) {
                 return null;
             }
         }
-        $body = $xpath->query('//article')->item(0) ?? $xpath->query('//main')->item(0);
+        $body = $xpath->query('//main//article')->item(0) ?? $xpath->query('//main')->item(0) ?? $xpath->query('//article')->item(0);
         if (! $body instanceof DOMElement) {
             return null;
         }
@@ -102,7 +124,7 @@ final class LinkPage
         }
         $links = [];
         foreach ($xpath->query('.//a[@href]', $body) ?: [] as $link) {
-            if ($link instanceof DOMElement && ($href = self::resolve($url, $link->getAttribute('href'))) !== null) {
+            if ($link instanceof DOMElement && ($href = self::resolve($base, $link->getAttribute('href'))) !== null) {
                 $links[] = $href;
             }
         }
@@ -118,6 +140,11 @@ final class LinkPage
         $language = $dom->documentElement?->getAttribute('lang') ?? '';
 
         return ['language' => strtolower(explode('-', $language)[0]), 'paragraphs' => $paragraphs, 'links' => array_values(array_unique($links))];
+    }
+
+    private static function noIndex(string $directives): bool
+    {
+        return str_contains(strtolower($directives), 'noindex') || preg_match('/(?:^|[\s,:;])none(?:$|[\s,;])/i', $directives) === 1;
     }
 
     private static function resolve(string $base, string $href): ?string

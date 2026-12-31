@@ -194,6 +194,25 @@ class ImprovementSuggestionsTest extends TestCase
         $this->assertFalse(LinkPage::allowed('https://example.com/private/file', ['/private*']));
     }
 
+    public function test_robots_rules_respect_decoded_and_normalized_paths(): void
+    {
+        $this->assertFalse(LinkPage::allowed('https://example.com/%70rivate/report', ['/private*']));
+        $this->assertFalse(LinkPage::allowed('https://example.com/guide/../private/report', ['/private*']));
+        $this->assertFalse(LinkPage::allowed('https://example.com/caf%C3%A9', ['/café$']));
+        $this->assertTrue(LinkPage::allowed('https://example.com/private-guide', ['/private$']));
+        $this->assertTrue(LinkPage::allowed('https://example.com/guide', ['/private*']));
+    }
+
+    public function test_parser_honors_same_site_base_and_uses_main_content(): void
+    {
+        $url = 'https://example.com/guide/';
+        $page = LinkPage::parse($url, '<html lang="en"><head><base href="/"><link rel="alternate canonical" href="guide/"></head><body><aside><article><p>Unrelated</p><p>Ignore this</p></article></aside><main><article><p>Intro</p><p>Client reporting is helpful.</p><p><a href="reporting">Existing link</a></p></article></main></body></html>');
+        $this->assertSame(['Client reporting is helpful.'], $page['paragraphs']);
+        $this->assertSame(['https://example.com/reporting'], $page['links']);
+        $this->assertNull(LinkPage::parse($url, '<base href="https://other.example.com/"><main><p>Intro</p><p>Client reporting.</p></main>'));
+        $this->assertNull(LinkPage::parse($url, '<meta name="robots" content="none"><main><p>Intro</p><p>Client reporting.</p></main>'));
+    }
+
     private function scan(): ImprovementScan
     {
         return app(WorkspaceContext::class)->run($this->workspace, fn () => ImprovementScan::query()->sole());
