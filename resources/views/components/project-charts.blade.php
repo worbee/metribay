@@ -49,6 +49,7 @@
     <div class="project-actions">
         {{-- Without a data source there is nothing to report, switch or compare yet. --}}
         @if($statusSources)
+        <a class="text-link" href="{{ route('metribay.projects.improvements', $routeParams) }}">{{ __('Suggestions') }}</a>
         <a class="text-link" href="{{ route('metribay.projects.report', $routeParams) }}">{{ __('Monthly report') }}</a>
         @include('metribay::partials/project-view-switch')
         @include('metribay::partials/period-switch', ['rangeAction' => route('metribay.projects.show', $routeParams), 'rangeHidden' => $viewQuery + $archive])

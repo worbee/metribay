@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Metribay\Core\Http\Controllers\DashboardController;
 use Metribay\Core\Http\Controllers\HiddenChartController;
+use Metribay\Core\Http\Controllers\ImprovementController;
 use Metribay\Core\Http\Controllers\LocaleController;
 use Metribay\Core\Http\Controllers\MonthlyReportController;
 use Metribay\Core\Http\Controllers\PreferenceController;
@@ -27,6 +28,9 @@ Route::middleware(['web', 'auth', 'auth.session', 'verified'])->group(function (
         Route::get('/', [DashboardController::class, 'index'])->name('metribay.dashboard');
         Route::get('/projects/new', [ProjectController::class, 'create'])->name('metribay.projects.create');
         Route::get('/projects/{project}', [DashboardController::class, 'project'])->name('metribay.projects.show');
+        Route::get('/projects/{project}/suggestions', [ImprovementController::class, 'show'])->name('metribay.projects.improvements');
+        Route::post('/projects/{project}/suggestions/scan', [ImprovementController::class, 'scan'])->middleware('throttle:10,1')->name('metribay.projects.improvements.scan');
+        Route::post('/projects/{project}/suggestions/dismiss', [ImprovementController::class, 'dismiss'])->middleware('throttle:30,1')->name('metribay.projects.improvements.dismiss');
         Route::get('/projects/{project}/competitor', [WebsiteStartController::class, 'competitor'])->name('metribay.projects.competitor');
         Route::post('/projects/{project}/competitor', [WebsiteStartController::class, 'follow'])->middleware('throttle:10,1')->block(30, 10)->name('metribay.projects.competitor.store');
         Route::get('/projects/{project}/reports/{month?}', [MonthlyReportController::class, 'show'])->where('month', '[0-9]{4}-[0-9]{2}')->name('metribay.projects.report');

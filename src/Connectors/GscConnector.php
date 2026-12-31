@@ -134,6 +134,57 @@ final class GscConnector extends AbstractConnector
         return new CollectionResult(daily: $daily, queries: $queries, queryMonths: $queryMonths, breakdownErrors: $errors, searchLists: $lists, searchDimensions: $dimensions);
     }
 
+    /**
+     * Page evidence for a bounded set of exact queries, with final web-search data only.
+     * Separate page and query lists cannot establish which page actually ranked.
+     *
+     * @param  list<string>  $queries
+     * @param  array<string, mixed>  $credentials
+     * @return list<array{query: string, page: string, clicks: float, impressions: float, position: float, start: string, end: string}>
+     */
+    public function improvementTargets(string $site, array $queries, array $credentials, CarbonImmutable $now): array
+    {
+        if (self::isPlatform($site) || count($queries) > 10) {
+            throw new ConnectorException('Invalid Search Console improvement request.');
+        }
+        if ($queries === []) {
+            return [];
+        }
+        $headers = ['Authorization' => 'Bearer '.(new GoogleToken($this->http))->fetch($credentials, 'https://www.googleapis.com/auth/webmasters.readonly')];
+        $end = $now->setTimezone('America/Los_Angeles')->subDays(4)->toDateString();
+        $start = CarbonImmutable::parse($end, 'America/Los_Angeles')->subDays(89)->toDateString();
+        $targets = [];
+        foreach ($queries as $query) {
+            $data = $this->json($this->http->request('POST', 'https://searchconsole.googleapis.com/webmasters/v3/sites/'.rawurlencode($site).'/searchAnalytics/query', [
+                'headers' => $headers, 'json' => ['startDate' => $start, 'endDate' => $end, 'dimensions' => ['page'], 'type' => 'web', 'dataState' => 'final', 'rowLimit' => 20,
+                    'dimensionFilterGroups' => [['filters' => [['dimension' => 'query', 'operator' => 'equals', 'expression' => $query]]]]],
+            ], 12), 'Search Console');
+            $rows = $this->list($data['rows'] ?? [], 'Search Console');
+            if (count($rows) >= 20) {
+                continue; // An incomplete list cannot establish the dominant landing page.
+            }
+            $pages = [];
+            foreach ($rows as $raw) {
+                $row = $this->object($raw, 'Search Console');
+                $keys = $this->list($row['keys'] ?? null, 'Search Console');
+                $page = $this->text($keys[0] ?? null, 'Search Console page', 2048);
+                if (count($keys) !== 1 || isset($pages[$page])) {
+                    throw new ConnectorException('Search Console returned duplicate page evidence.');
+                }
+                $pages[$page] = ['query' => $query, 'page' => $page, 'clicks' => $this->number($row['clicks'] ?? null, 'Search Console'),
+                    'impressions' => $this->number($row['impressions'] ?? null, 'Search Console'), 'position' => $this->number($row['position'] ?? null, 'Search Console'), 'start' => $start, 'end' => $end];
+            }
+            usort($pages, fn (array $a, array $b): int => $b['impressions'] <=> $a['impressions']);
+            $best = $pages[0] ?? null;
+            if ($best !== null && $best['impressions'] > 0 && $best['position'] > 0
+                && $best['impressions'] >= 0.6 * array_sum(array_column($pages, 'impressions'))) {
+                $targets[] = $best;
+            }
+        }
+
+        return $targets;
+    }
+
     /** The whole window the first time, so a data source older than this metric gets its history; then only recent days. */
     private function aiStart(SourceConfiguration $source, CarbonImmutable $now, CarbonImmutable $start): CarbonImmutable
     {

@@ -14,6 +14,8 @@ This is the self-hosted edition. It's free and open source under Apache-2.0. One
 
 **Each project gets its own page.** Open **Overview** for recent uptime incidents and drops in Google Search Console clicks. **All metrics** is the default: fold chart groups and inspect daily values. **Product**, **Search**, **Development and Issues** and **Revenue** open those groups when the project has them, and a **Custom view** can save a mix of groups for everyone on the project. Sources that report the same metric share one chart with a pill per source, and editors can **Customise** the page's order and chart sizes. Top search queries show what people clicked, where you rank and where you're close. [Project page details](docs/PROJECT_PAGE.md)
 
+**Suggestions give you next steps.** Review near-ranking search queries and, with Search Console and your own sitemap, scan a sample of public pages for unlinked phrases that match a ranking page. The scan is read-only and records evidence for review. [How suggestions work](docs/PROJECT_PAGE.md#suggestions)
+
 ![A project page with visits compared to the previous period and markers for events](docs/screenshots/project-tallybird.webp)
 
 **Events explain the spikes.** Add a launch, a pricing change or a migration. GitHub releases and deployments come in on their own. They show up as markers on every chart and on a timeline of their own.

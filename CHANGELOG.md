@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Suggestions** in the project header brings together the saved 90-day search opportunities and a read-only internal-link scan. With Search Console and an imported own sitemap, an editor can scan once a day: up to ten exact queries, forty public HTTPS pages and eighty stored results. See the existing anchor, source page, target page and final Google query/page evidence. Dismiss a suggestion or run another scan to detect a link. The original and latest available evidence remain separate; this is a sample, not a full-site audit or a claim that the link caused a ranking change.
+- For hosts: migrate `improvement_scans`; the new job runs on the existing default queue and uses the existing workspace access, provider request budget and pinned public HTTPS transport. A source deletion or project move removes the saved scan. No new configuration or assets. All twelve languages.
+
 ## 2.6.1 — 2026-12-29
 
 - **Security updates for the standalone host and the Docker image.** Livewire 4.4.14 fixes a critical remote code execution flaw in paginated components (GHSA-cj62-77f8-5j8p). Core's own components don't use pagination, but a host that adds one is affected. egulias/email-validator 4.0.7 fixes two high-severity flaws in checking email addresses, one of them SMTP command injection (GHSA-gqww-hx7q-rvqm, GHSA-8fc8-4g95-gg3h). league/commonmark 2.12.1 (medium) and nette/utils 4.1.7 (low) are updated too.
