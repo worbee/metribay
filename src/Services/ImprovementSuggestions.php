@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Metribay\Core\Connectors\ConnectorException;
 use Metribay\Core\Connectors\GscConnector;
+use Metribay\Core\Contracts\ConnectionCredentials;
 use Metribay\Core\Models\ImprovementScan;
 use Metribay\Core\Models\Project;
 use Metribay\Core\Models\SearchBreakdown;
@@ -113,10 +114,11 @@ final class ImprovementSuggestions
         $previous = $scan->results ?? [];
         // Recheck previous query baselines as well as discover new ones; never change the original evidence.
         $queries = array_values(array_unique(array_merge(array_slice(array_values(array_unique(array_column(array_filter($previous, fn (array $r): bool => $r['status'] !== 'dismissed'), 'query'))), 0, 5), $queries)));
-        $credentials = $gsc->connection?->reveal();
-        if ($credentials === null) {
+        $connection = $gsc->connection;
+        if ($connection === null) {
             return null;
         }
+        $credentials = app(ConnectionCredentials::class)->resolve($connection);
         $targets = $this->gsc->improvementTargets((string) $gsc->config['site_url'], array_slice($queries, 0, 10), $credentials, CarbonImmutable::now());
         $catalog = SitemapUrl::query()->where('source_id', $sitemap->id)->where('last_seen_at', SitemapUrl::query()->where('source_id', $sitemap->id)->max('last_seen_at'))->orderBy('url')->pluck('url')->filter(fn (string $url): bool => LinkPage::ownUrl($url, $domain))->values()->all();
         $catalogSet = array_fill_keys($catalog, true);
@@ -129,7 +131,34 @@ final class ImprovementSuggestions
         $priority = array_merge(array_column($candidates, 'page'), array_slice(array_column(array_filter($previous, fn (array $r): bool => $r['status'] !== 'dismissed'), 'source'), 0, 15), $topPages);
         // Rotate the tail so repeated scans can cover a larger site without increasing the request budget.
         $offset = count($catalog) ? ((int) floor($scan->requested_at->timestamp / 86400) * self::PAGE_LIMIT) % count($catalog) : 0;
-        $urls = array_slice(array_values(array_unique(array_filter(array_merge($priority, array_slice($catalog, $offset), array_slice($catalog, 0, $offset)), fn (string $url): bool => isset($catalogSet[$url])))), 0, self::PAGE_LIMIT);
+        // Interleave language folders in the sample, keeping room for other pages.
+        $rotated = array_merge(array_slice($catalog, $offset), array_slice($catalog, 0, $offset));
+        $folders = [];
+        foreach ($candidates as $candidate) {
+            if (preg_match('~^/([a-z]{2}(?:-[a-z]{2})?)/~i', (string) parse_url($candidate['page'], PHP_URL_PATH), $folder)) {
+                $folders[$folder[0]] = [];
+            }
+        }
+        foreach (array_keys($folders) as $prefix) {
+            $root = 'https://'.$domain.$prefix;
+            if (isset($catalogSet[$root])) {
+                $folders[$prefix][] = $root;
+            }
+        }
+        foreach ($rotated as $url) {
+            $folder = '/'.explode('/', trim((string) parse_url($url, PHP_URL_PATH), '/'))[0].'/';
+            if (isset($folders[$folder]) && count($folders[$folder]) < 20) {
+                $folders[$folder][] = $url;
+            }
+        }
+        for ($i = 0; $i < 20 && count($priority) < 32 && $folders !== []; $i++) {
+            foreach ($folders as $group) {
+                if (isset($group[$i]) && count($priority) < 32 && ! in_array($group[$i], $priority, true)) {
+                    $priority[] = $group[$i];
+                }
+            }
+        }
+        $urls = array_slice(array_values(array_unique(array_filter(array_merge($priority, $rotated), fn (string $url): bool => isset($catalogSet[$url])))), 0, self::PAGE_LIMIT);
         $read = [];
         $robots = [];
         foreach ($urls as $url) {
@@ -163,7 +192,7 @@ final class ImprovementSuggestions
         return ['results' => $results, 'pages_checked' => count($read), 'pages_total' => count($catalog)];
     }
 
-    /** @param array<string,array{language:string,paragraphs:list<string>,links:list<string>}> $pages
+    /** @param array<string,array{language:string,heading?:string,paragraphs:list<string>,links:list<string>}> $pages
      * @param list<array<string,mixed>> $targets
      * @param list<array<string,mixed>> $previous
      * @return list<array<string,mixed>> */
@@ -206,14 +235,12 @@ final class ImprovementSuggestions
                 if (mb_strlen($query) < 6 || mb_strlen($query) > 100) {
                     continue;
                 }
-                foreach ($page['paragraphs'] as $paragraph) {
-                    if (preg_match('~(?<![\p{L}\p{N}])'.preg_quote($query, '~').'(?![\p{L}\p{N}])~iu', $paragraph, $match) !== 1) {
-                        continue;
-                    }
-                    $results[$key] = ['key' => $key, 'source' => $source, 'target' => $destination, 'query' => $query, 'anchor' => $match[0], 'status' => 'open', 'checked_generation' => $generation,
-                        'baseline' => ($results[$key]['query'] ?? null) === $query ? $results[$key]['baseline'] : $target, 'latest' => $target, 'verified_at' => null];
+                $language = $page['language'] === $pages[$destination]['language'] ? $page['language'] : '';
+                $match = LinkMatch::find($page['paragraphs'], $query, $pages[$destination]['heading'] ?? '', $language);
+                if ($match !== null) {
+                    $results[$key] = ['key' => $key, 'source' => $source, 'target' => $destination, 'query' => $query, 'status' => 'open', 'checked_generation' => $generation,
+                        'baseline' => ($results[$key]['query'] ?? null) === $query ? $results[$key]['baseline'] : $target, 'latest' => $target, 'verified_at' => null] + $match;
                     $count++;
-                    break;
                 }
             }
         }

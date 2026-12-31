@@ -44,7 +44,11 @@
             @if($result['checked_generation'] !== $scan->generation || $scan->status !== 'complete')<p class="muted">{{ __('Not checked in the latest scan.') }}</p>@endif
             <p><strong>{{ __('Source page') }}:</strong> <a class="text-link resource-identifier" href="{{ $result['source'] }}" rel="noopener noreferrer" target="_blank">{{ $result['source'] }}</a></p>
             <p><strong>{{ __('Target page') }}:</strong> <a class="text-link resource-identifier" href="{{ $result['target'] }}" rel="noopener noreferrer" target="_blank">{{ $result['target'] }}</a></p>
-            <p><strong>{{ __('Anchor text') }}:</strong> {{ $result['anchor'] }}</p>
+            @if(isset($result['context']) && $result['status'] === 'open')
+                <p class="finding-detail"><strong>{{ __('Nearby text') }}</strong> · {{ $result['context'] }}</p>
+                <p class="finding-detail"><strong>{{ __('Suggested sentence') }}</strong> · {{ __('See also “:title”.', ['title' => $result['anchor']], $result['language']) }}</p>
+            @endif
+            <p class="finding-title"><strong>{{ __('Anchor text') }}:</strong> {{ $result['anchor'] }}</p>
             <div class="table-scroll query-scroll"><table class="query-table"><thead><tr><th scope="col">{{ __('Period') }}</th><th scope="col" class="number">{{ __('Clicks') }}</th><th scope="col" class="number">{{ __('Impressions') }}</th><th scope="col" class="number">{{ __('Position') }}</th></tr></thead><tbody>
             <tr><th scope="row">{{ $result['baseline']['start'] }} – {{ $result['baseline']['end'] }}</th><td class="number">{{ $number($result['baseline']['clicks']) }}</td><td class="number">{{ $number($result['baseline']['impressions']) }}</td><td class="number">{{ $number($result['baseline']['position']) }}</td></tr>
             @if($result['latest']['end'] !== $result['baseline']['end'])<tr><th scope="row">{{ $result['latest']['start'] }} – {{ $result['latest']['end'] }}</th><td class="number">{{ $number($result['latest']['clicks']) }}</td><td class="number">{{ $number($result['latest']['impressions']) }}</td><td class="number">{{ $number($result['latest']['position']) }}</td></tr>@endif

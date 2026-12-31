@@ -77,7 +77,7 @@ final class LinkPage
         return true;
     }
 
-    /** @return array{language: string, paragraphs: list<string>, links: list<string>}|null */
+    /** @return array{language: string, heading: string, paragraphs: list<string>, links: list<string>}|null */
     public function read(string $url): ?array
     {
         $response = $this->http->request('GET', $url, ['headers' => ['Accept' => 'text/html']], 5);
@@ -88,7 +88,7 @@ final class LinkPage
         return self::parse($url, $response->body());
     }
 
-    /** @return array{language: string, paragraphs: list<string>, links: list<string>}|null */
+    /** @return array{language: string, heading: string, paragraphs: list<string>, links: list<string>}|null */
     public static function parse(string $url, string $html): ?array
     {
         $dom = new DOMDocument;
@@ -115,10 +115,11 @@ final class LinkPage
                 return null;
             }
         }
-        $body = $xpath->query('//main//article')->item(0) ?? $xpath->query('//main')->item(0) ?? $xpath->query('//article')->item(0);
+        $body = $xpath->query('//main')->item(0) ?? $xpath->query('//article')->item(0);
         if (! $body instanceof DOMElement) {
             return null;
         }
+        $heading = trim((string) preg_replace('/\s+/u', ' ', $xpath->query('.//h1[not(ancestor-or-self::*[@hidden or @aria-hidden="true"])]', $body)->item(0)->textContent ?? ''));
         foreach ($xpath->query('.//nav|.//header|.//footer|.//aside|.//script|.//style|.//form|.//template|.//*[@hidden or @aria-hidden="true"]', $body) ?: [] as $node) {
             $node->parentNode?->removeChild($node);
         }
@@ -139,7 +140,7 @@ final class LinkPage
         array_shift($paragraphs);
         $language = $dom->documentElement?->getAttribute('lang') ?? '';
 
-        return ['language' => strtolower(explode('-', $language)[0]), 'paragraphs' => $paragraphs, 'links' => array_values(array_unique($links))];
+        return ['heading' => $heading, 'language' => strtolower(explode('-', $language)[0]), 'paragraphs' => $paragraphs, 'links' => array_values(array_unique($links))];
     }
 
     private static function noIndex(string $directives): bool

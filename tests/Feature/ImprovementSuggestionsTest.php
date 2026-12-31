@@ -8,6 +8,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Metribay\Core\Connectors\SafeHttpClient;
+use Metribay\Core\Contracts\ConnectionCredentials;
 use Metribay\Core\Jobs\ScanImprovements;
 use Metribay\Core\Models\Connection;
 use Metribay\Core\Models\ImprovementScan;
@@ -17,6 +18,7 @@ use Metribay\Core\Models\SitemapUrl;
 use Metribay\Core\Models\Source;
 use Metribay\Core\Models\Workspace;
 use Metribay\Core\Services\ImprovementSuggestions;
+use Metribay\Core\Services\LinkMatch;
 use Metribay\Core\Services\LinkPage;
 use Metribay\Core\Services\WorkspaceContext;
 use Tests\TestCase;
@@ -211,6 +213,45 @@ class ImprovementSuggestionsTest extends TestCase
         $this->assertSame(['https://example.com/reporting'], $page['links']);
         $this->assertNull(LinkPage::parse($url, '<base href="https://other.example.com/"><main><p>Intro</p><p>Client reporting.</p></main>'));
         $this->assertNull(LinkPage::parse($url, '<meta name="robots" content="none"><main><p>Intro</p><p>Client reporting.</p></main>'));
+    }
+
+    public function test_scan_resolves_managed_credentials_in_the_workspace(): void
+    {
+        $connection = app(WorkspaceContext::class)->run($this->workspace, fn () => $this->gsc->connection);
+        $connection->storeSecrets(['managed_app' => 'google', 'refresh_token' => 'fixture']);
+        app(WorkspaceContext::class)->run($this->workspace, fn () => $connection->save());
+        $resolver = $this->createMock(ConnectionCredentials::class);
+        $resolver->expects($this->once())->method('resolve')->with($this->callback(fn (Connection $c): bool => $c->is($connection) && app(WorkspaceContext::class)->id() === $this->workspace->id))->willReturn(['client_id' => 'fixture', 'client_secret' => 'runtime-only', 'refresh_token' => 'fixture']);
+        $this->app->instance(ConnectionCredentials::class, $resolver);
+        Queue::fake();
+        $this->actingAs($this->owner)->post('/w/links/projects/'.$this->project->id.'/suggestions/scan')->assertRedirect();
+        $this->runScan();
+        $this->assertSame('complete', $this->scan()->status);
+        $this->assertStringNotContainsString('runtime-only', json_encode($this->scan()->results, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_variants_keep_the_visible_words_and_exact_matches_win(): void
+    {
+        $find = fn (array $text) => LinkMatch::find($text, 'client reporting', '', 'en');
+        $this->assertSame(['anchor' => 'Reporting for clients'], $find(['Reporting for clients is easy.']));
+        $this->assertSame(['anchor' => 'Berichte für Kunden'], LinkMatch::find(['Berichte für Kunden'], 'Kundenberichte', 'Berichte für Kunden', 'de'));
+        $this->assertSame(['anchor' => 'Client-reporting'], $find(['Try Client-reporting.']));
+        $this->assertSame(['anchor' => 'Client reporting'], $find(['Reporting for clients', 'Client reporting']));
+        $this->assertNull($find(['subclient reporting', 'client unrelated reporting', 'only reporting']));
+    }
+
+    public function test_drafts_need_shared_evidence_and_never_use_a_raw_query_as_copy(): void
+    {
+        $page = ['paragraphs' => ['Schedule client updates and automate reporting.'], 'language' => 'en', 'links' => []];
+        $target = ['heading' => 'Client reporting', 'paragraphs' => [], 'links' => [], 'language' => 'en'];
+        $query = ['query' => 'client reporting tools', 'page' => 'https://example.com/report', 'position' => 5, 'impressions' => 50];
+        $find = fn (array $source) => ImprovementSuggestions::recommend(['https://example.com/guide' => $source, $query['page'] => $target], [$query], [], 'test');
+        $result = $find($page);
+        $this->assertSame('Client reporting', $result[0]['anchor']);
+        $this->assertSame($page['paragraphs'][0], $result[0]['context']);
+        $this->assertSame([], $find(['language' => 'de'] + $page));
+        $this->assertSame([], $find(['links' => [$query['page']]] + $page));
+        $this->assertSame([], $find(['paragraphs' => ['A client portal.']] + $page));
     }
 
     private function scan(): ImprovementScan

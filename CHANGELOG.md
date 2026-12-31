@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.8.0 — 2026-12-31
+
+- Internal link scans now use the host’s credential resolver so managed Google connections work.
+- The scanner finds natural variations such as “reporting for clients” and shows draft sentences separately from existing text. Scans prioritize pages from the target language folders within the same 40-page limit. Review each link before editing your site.
+- No migration or configuration changes.
+
 ## 2.7.0 — 2026-12-31
 
 - **Suggestions** in the project header brings together the saved 90-day search opportunities and a read-only internal-link scan. With Search Console and an imported own sitemap, an editor can scan once a day: up to ten exact queries, forty public HTTPS pages and eighty stored results. See the existing anchor, source page, target page and final Google query/page evidence. Dismiss a suggestion or run another scan to detect a link. The original and latest available evidence remain separate; this is a sample, not a full-site audit or a claim that the link caused a ranking change.
