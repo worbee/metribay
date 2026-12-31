@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.7.0 — 2026-12-31
 
 - **Suggestions** in the project header brings together the saved 90-day search opportunities and a read-only internal-link scan. With Search Console and an imported own sitemap, an editor can scan once a day: up to ten exact queries, forty public HTTPS pages and eighty stored results. See the existing anchor, source page, target page and final Google query/page evidence. Dismiss a suggestion or run another scan to detect a link. The original and latest available evidence remain separate; this is a sample, not a full-site audit or a claim that the link caused a ranking change.
 - For hosts: migrate `improvement_scans`; the new job runs on the existing default queue and uses the existing workspace access, provider request budget and pinned public HTTPS transport. A source deletion or project move removes the saved scan. No new configuration or assets. All twelve languages.

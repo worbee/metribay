@@ -17,7 +17,7 @@
         <h3>{{ $report['source']['label'] }}</h3>
         <p class="query-caption">{{ $report['start_date'] }} – {{ $report['end_date'] }} @if($report['partial']) · {{ __('Partial') }} @endif</p>
         @if($report['opportunities'])
-        <div class="table-scroll"><table class="query-table"><thead><tr><th scope="col">{{ __('Query') }}</th><th scope="col" class="number">{{ __('Clicks') }}</th><th scope="col" class="number">{{ __('Impressions') }}</th><th scope="col" class="number">{{ __('Position') }}</th></tr></thead><tbody>
+        <div class="table-scroll query-scroll"><table class="query-table"><thead><tr><th scope="col">{{ __('Query') }}</th><th scope="col" class="number">{{ __('Clicks') }}</th><th scope="col" class="number">{{ __('Impressions') }}</th><th scope="col" class="number">{{ __('Position') }}</th></tr></thead><tbody>
             @foreach(array_slice($report['opportunities'], 0, 10) as $row)
             <tr><th scope="row" class="query-text">{{ $row['query'] }}</th><td class="number">{{ $number($row['clicks']) }}</td><td class="number">{{ $number($row['impressions']) }}</td><td class="number">{{ $number($row['position']) }}</td></tr>
             @endforeach
@@ -45,7 +45,7 @@
             <p><strong>{{ __('Source page') }}:</strong> <a class="text-link resource-identifier" href="{{ $result['source'] }}" rel="noopener noreferrer" target="_blank">{{ $result['source'] }}</a></p>
             <p><strong>{{ __('Target page') }}:</strong> <a class="text-link resource-identifier" href="{{ $result['target'] }}" rel="noopener noreferrer" target="_blank">{{ $result['target'] }}</a></p>
             <p><strong>{{ __('Anchor text') }}:</strong> {{ $result['anchor'] }}</p>
-            <div class="table-scroll"><table class="query-table"><thead><tr><th scope="col">{{ __('Period') }}</th><th scope="col" class="number">{{ __('Clicks') }}</th><th scope="col" class="number">{{ __('Impressions') }}</th><th scope="col" class="number">{{ __('Position') }}</th></tr></thead><tbody>
+            <div class="table-scroll query-scroll"><table class="query-table"><thead><tr><th scope="col">{{ __('Period') }}</th><th scope="col" class="number">{{ __('Clicks') }}</th><th scope="col" class="number">{{ __('Impressions') }}</th><th scope="col" class="number">{{ __('Position') }}</th></tr></thead><tbody>
             <tr><th scope="row">{{ $result['baseline']['start'] }} – {{ $result['baseline']['end'] }}</th><td class="number">{{ $number($result['baseline']['clicks']) }}</td><td class="number">{{ $number($result['baseline']['impressions']) }}</td><td class="number">{{ $number($result['baseline']['position']) }}</td></tr>
             @if($result['latest']['end'] !== $result['baseline']['end'])<tr><th scope="row">{{ $result['latest']['start'] }} – {{ $result['latest']['end'] }}</th><td class="number">{{ $number($result['latest']['clicks']) }}</td><td class="number">{{ $number($result['latest']['impressions']) }}</td><td class="number">{{ $number($result['latest']['position']) }}</td></tr>@endif
             </tbody></table></div>
