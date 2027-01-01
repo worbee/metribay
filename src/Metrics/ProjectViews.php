@@ -14,7 +14,7 @@ final class ProjectViews
     /** @var array<string, array{label: string, groups: list<string>}> */
     public const PRESETS = [
         'product' => ['label' => 'Product', 'groups' => ['product']],
-        'search' => ['label' => 'Search', 'groups' => ['search']],
+        'search' => ['label' => 'Search', 'groups' => ['search', ProjectLayout::HOST_GROUP]],
         'development' => ['label' => 'Development and Issues', 'groups' => ['development']],
         'revenue' => ['label' => 'Revenue', 'groups' => ['revenue']],
     ];

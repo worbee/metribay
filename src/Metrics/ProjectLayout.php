@@ -15,6 +15,9 @@ use Metribay\Core\Services\SearchQueries;
  */
 final class ProjectLayout
 {
+    /** The group a host fills with its own view (metribay.project_search.view), such as managed SEO tracking. It has no Core metrics. */
+    public const HOST_GROUP = 'seo';
+
     /** Groups in overview column order; metrics lead first. */
     public const GROUPS = [
         'revenue' => ['paddle_revenue', 'paddle_mrr', 'paddle_active_subscribers', 'stripe_revenue', 'stripe_mrr', 'stripe_active_subscribers', 'store_revenue', 'store_orders'],
@@ -23,6 +26,7 @@ final class ProjectLayout
         'product' => ['active_users', 'key_events'],
         'social' => ['followers'],
         'search' => ['clicks', 'impressions', 'ai_impressions', 'ai_clicks', 'profile_clicks', 'profile_impressions', 'indexed_pages'],
+        self::HOST_GROUP => [],
         'development' => ['commits', 'prs_merged', 'loc_changed', 'pipeline_runs_succeeded', 'pipeline_runs_failed', 'open_issues', 'stars'],
         'distribution' => ['downloads', 'active_installs', 'plugin_rating', 'release_downloads'],
         'content' => ['published_items', 'new_urls', 'published_urls'],
@@ -31,7 +35,7 @@ final class ProjectLayout
         'page_speed' => ['lab_score', 'lab_lcp', 'lab_cls', 'lab_tbt', 'crux_lcp', 'crux_inp', 'crux_cls', 'crux_origin_lcp', 'crux_origin_inp', 'crux_origin_cls'],
     ];
 
-    public const TITLES = ['revenue' => 'Revenue', 'audience' => 'Audience', 'conversions' => 'Conversions', 'product' => 'Product', 'social' => 'Social', 'search' => 'Search', 'development' => 'Development', 'distribution' => 'Distribution', 'content' => 'Content', 'competitors' => 'Competitors', 'reliability' => 'Reliability', 'page_speed' => 'Page speed'];
+    public const TITLES = ['revenue' => 'Revenue', 'audience' => 'Audience', 'conversions' => 'Conversions', 'product' => 'Product', 'social' => 'Social', 'search' => 'Search', 'seo' => 'SEO', 'development' => 'Development', 'distribution' => 'Distribution', 'content' => 'Content', 'competitors' => 'Competitors', 'reliability' => 'Reliability', 'page_speed' => 'Page speed'];
 
     /** Overview columns and the group each one summarises. */
     public const SUMMARY = ['traffic' => 'audience', 'followers' => 'social', 'search' => 'search', 'development' => 'development', 'issues' => 'development', 'downloads' => 'distribution', 'release_downloads' => 'distribution', 'content' => 'content', 'new_urls' => 'content', 'published_urls' => 'content', 'uptime' => 'reliability', 'speed' => 'page_speed'];
@@ -67,15 +71,25 @@ final class ProjectLayout
      * @param  array{group?: array<string, array<string, mixed>>, chart?: array<string, array<string, mixed>>}  $layout  Editors' changes
      *                                                                                                                   (project_layouts) by kind and key: position, size, hidden.
      * @param  bool  $keepHidden  Customise mode: a group whose charts are all hidden stays, so they can be shown again.
+     * @param  bool  $hostGroup  The host has content for HOST_GROUP on this project. Editors move and hide that group as a whole.
      * @return list<list<array<string, mixed>>>
      */
-    public static function rows(array $sources, bool $singleDay = false, ?array $only = null, array $layout = [], bool $keepHidden = false): array
+    public static function rows(array $sources, bool $singleDay = false, ?array $only = null, array $layout = [], bool $keepHidden = false, bool $hostGroup = false): array
     {
         $chartLayout = $layout['chart'] ?? [];
         $groups = [];
         $onlyKeys = $only === null ? null : array_flip($only);
         foreach (self::GROUPS as $key => $keys) {
             if ($onlyKeys !== null && ! isset($onlyKeys[$key])) {
+                continue;
+            }
+            if ($key === self::HOST_GROUP) {
+                $groupHidden = (bool) ($layout['group'][$key]['hidden'] ?? false);
+                if ($hostGroup && (! $groupHidden || $keepHidden)) {
+                    $groups[] = ['key' => $key, 'title' => self::TITLES[$key], 'sources' => [], 'cards' => [], 'lines' => [], 'zeros' => [], 'queries' => [], 'blocks' => [],
+                        'events' => 0, 'hidden_charts' => [], 'ordered' => false, 'compact' => false, 'hidden' => $groupHidden];
+                }
+
                 continue;
             }
             $blockKeys = self::GROUP_BLOCKS[$key] ?? [];

@@ -4,7 +4,7 @@
  * the account once. Opening a group for a link is never saved.
  */
 export const GROUP_STORAGE_VERSION = 'v1';
-export const KNOWN_GROUPS = ['revenue', 'audience', 'conversions', 'product', 'social', 'search', 'development', 'distribution', 'content', 'reliability', 'page_speed'];
+export const KNOWN_GROUPS = ['revenue', 'audience', 'conversions', 'product', 'social', 'search', 'seo', 'development', 'distribution', 'content', 'competitors', 'reliability', 'page_speed'];
 const GROUP_KEY = /^[a-z][a-z0-9_]{0,39}$/;
 
 /** @returns {string[]} The page's listed group keys plus every collapsible section's key, so a host section (such as Cloud's SEO) is remembered too. */

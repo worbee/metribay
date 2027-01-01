@@ -139,6 +139,21 @@ class ProjectCharts extends Component
         });
     }
 
+    /** Hides the host's group as a whole; Core's own groups are hidden chart by chart. */
+    public function hideGroup(string $key): void
+    {
+        if ($key === ProjectLayout::HOST_GROUP) {
+            $this->asEditor(fn (Project $project) => $this->store($project, 'group', $key, ['hidden' => true]));
+        }
+    }
+
+    public function showGroup(string $key): void
+    {
+        if ($key === ProjectLayout::HOST_GROUP) {
+            $this->asEditor(fn (Project $project) => $this->store($project, 'group', $key, ['hidden' => false]));
+        }
+    }
+
     /** Back to the suggested layout for everyone. Saved views and hidden Top queries or breakdowns stay. */
     public function resetLayout(): void
     {
@@ -220,7 +235,12 @@ class ProjectCharts extends Component
             $this->customising = $this->customising && $projectView === 'metrics' && $this->mayCustomise();
             $layout = ProjectLayoutItem::query()->where('project_id', $project->id)->get()->groupBy('kind')
                 ->map(fn ($items) => $items->keyBy('key')->map(fn (ProjectLayoutItem $item): array => ['position' => $item->position, 'size' => $item->size, 'hidden' => $item->hidden])->all())->all();
-            $allRows = ProjectLayout::rows($sources, $singleDay, null, $layout, $this->customising);
+            $managed = app(ManagedSources::class)->forProject($workspace, $project);
+            // The host's own group appears once the project has an active managed source that reports there.
+            $searchView = config('metribay.project_search.view');
+            $searchView = is_string($searchView) && array_filter($managed, fn (ManagedSource $item): bool => $item->fillsHostGroup()) !== [] ? $searchView : null;
+            $hostHidden = $searchView !== null && ($layout['group'][ProjectLayout::HOST_GROUP]['hidden'] ?? false);
+            $allRows = ProjectLayout::rows($sources, $singleDay, null, $layout, $this->customising, $searchView !== null);
             $this->groupOrder = [];
             $this->chartOrder = [];
             foreach ($allRows as $row) {
@@ -235,15 +255,8 @@ class ProjectCharts extends Component
                     $present[] = ['key' => $group['key'], 'title' => $group['title']];
                 }
             }
-            $managed = app(ManagedSources::class)->forProject($workspace, $project);
-            // The host's Search content appears once the project has a managed source that reports there.
-            $searchView = config('metribay.project_search.view');
-            $searchView = is_string($searchView) && array_filter($managed, fn (ManagedSource $item): bool => $item->group === 'search') !== [] ? $searchView : null;
-            if (is_string($searchView) && ! in_array('search', array_column($present, 'key'), true)) {
-                $present[] = ['key' => 'search', 'title' => ProjectLayout::TITLES['search']];
-            }
             $presentKeys = array_column($present, 'key');
-            $rows = $projectView === 'overview' ? [] : ($projectView === 'metrics' ? $allRows : ProjectLayout::rows($sources, $singleDay, $resolved['groups'], $layout));
+            $rows = $projectView === 'overview' ? [] : ($projectView === 'metrics' ? $allRows : ProjectLayout::rows($sources, $singleDay, $resolved['groups'], $layout, hostGroup: $searchView !== null));
             $visibleGroups = $projectView === 'metrics' ? null : [];
             $shownSources = [];
             if (is_array($visibleGroups)) {
@@ -312,7 +325,10 @@ class ProjectCharts extends Component
             $statusSources = array_map(fn (array $source): array => array_intersect_key($source, array_flip(['status', 'label', 'attention_anchor', 'attention_group', 'last_success_timestamp'])), $sources);
             foreach ($managed as $item) {
                 $statusSources[] = ['status' => $item->status, 'label' => $item->label, 'attention_anchor' => $item->anchor !== '' ? $item->anchor : 'managed-source-'.$item->key,
-                    'attention_group' => $item->group, 'last_success_timestamp' => $item->lastSuccess?->getTimestamp()];
+                    'attention_group' => $item->fillsHostGroup() ? ProjectLayout::HOST_GROUP : $item->group,
+                    // A hidden group has no place on the page to link to.
+                    'attention_url' => $hostHidden && $item->fillsHostGroup() ? route('metribay.projects.edit', ['workspace' => $workspace->slug, 'project' => $project->id]).'#managed-source-'.$item->key : null,
+                    'last_success_timestamp' => $item->lastSuccess?->getTimestamp()];
             }
             $competitorGroup = in_array('competitors', $visibleGroups ?? $presentKeys, true) && $projectView !== 'overview';
             $mayEdit = app(WorkspaceAccess::class)->allows(auth()->user(), $workspace, 'edit') && ! $project->archived;
@@ -330,7 +346,7 @@ class ProjectCharts extends Component
                 'competitorPages' => $competitorGroup ? app(CompetitorPages::class)->newest($sources) : [],
                 // Hosts that track search positions can compare them with a competitor's.
                 'competitorOffers' => $competitorGroup && $mayEdit ? array_values(array_filter(app(ManagedSources::class)->offers($workspace, $project), fn (ManagedSourceOffer $offer): bool => $offer->group === 'search' && ! $offer->added)) : [],
-                'showProjectSearch' => $projectView === 'metrics' || in_array('search', $resolved['groups'], true),
+                'hostHidden' => $hostHidden,
                 'customising' => $this->customising, 'mayCustomise' => $projectView === 'metrics' && $this->mayCustomise(),
                 'savedViews' => ProjectView::query()->where('project_id', $project->id)->orderBy('position')->get()->map(fn (ProjectView $view): array => ['id' => $view->view_key, 'name' => $view->name, 'groups' => $view->groups])->all(),
             ]);

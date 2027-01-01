@@ -8052,9 +8052,11 @@ var $d = [
 	"product",
 	"social",
 	"search",
+	"seo",
 	"development",
 	"distribution",
 	"content",
+	"competitors",
 	"reliability",
 	"page_speed"
 ], ef = /^[a-z][a-z0-9_]{0,39}$/;

@@ -46,7 +46,10 @@
     <div class="form-width"><div class="settings-list">
     @forelse($hiddenCharts as $chart)
     <article class="setting-item hidden-chart-item"><div class="setting-item-heading">@include('metribay::partials/icon',['name'=>'eye-off'])<div><h3>{{ \Metribay\Core\Metrics\ProjectLayout::chartLabel($chart->metric_key) }}</h3><p class="muted">{{ $chart->source->label }}<span class="description-divider">/</span>{{ $providers[$chart->source->kind]['label'] ?? $chart->source->kind }}</p></div></div>@if($canEdit ?? false)<form method="POST" action="{{ route('metribay.charts.show',['workspace'=>$workspace->slug,'project'=>$project->id,'chart'=>$chart->id]) }}">@csrf @method('DELETE')<button class="button button-small button-secondary" type="submit">@include('metribay::partials/icon',['name'=>'eye']) {{ __('Show chart') }}</button></form>@endif</article>
-    @empty @if(!($layoutHidden ?? []))<div class="inline-empty">@include('metribay::partials/icon',['name'=>'eye'])<span>{{ __('No hidden charts. Hide a chart with Customise on the project page.') }}</span></div>@endif @endforelse
+    @empty @if(!($layoutHidden ?? []) && !($layoutHiddenGroups ?? []))<div class="inline-empty">@include('metribay::partials/icon',['name'=>'eye'])<span>{{ __('No hidden charts. Hide a chart with Customise on the project page.') }}</span></div>@endif @endforelse
+    @foreach($layoutHiddenGroups ?? [] as $key)
+    <article class="setting-item hidden-chart-item"><div class="setting-item-heading">@include('metribay::partials/icon',['name'=>'eye-off'])<div><h3>{{ __(\Metribay\Core\Metrics\ProjectLayout::TITLES[$key]) }}</h3><p class="muted">{{ __('The whole section. Show it again with Customise on the project page.') }}</p></div></div></article>
+    @endforeach
     @foreach($layoutHidden ?? [] as $key)
     <article class="setting-item hidden-chart-item"><div class="setting-item-heading">@include('metribay::partials/icon',['name'=>'eye-off'])<div><h3>{{ \Metribay\Core\Metrics\ProjectLayout::chartLabel($key) }}</h3><p class="muted">{{ __('Every data source. Show it again with Customise on the project page.') }}</p></div></div></article>
     @endforeach

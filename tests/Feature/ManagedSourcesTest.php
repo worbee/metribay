@@ -6,11 +6,16 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\View;
+use Livewire\Livewire;
+use Metribay\Core\Connectors\CollectionResult;
 use Metribay\Core\Contracts\ManagedSources;
+use Metribay\Core\Livewire\ProjectCharts;
 use Metribay\Core\Models\Project;
+use Metribay\Core\Models\Source;
 use Metribay\Core\Models\Workspace;
 use Metribay\Core\Services\ManagedSource;
 use Metribay\Core\Services\ManagedSourceOffer;
+use Metribay\Core\Services\MetricStore;
 use Metribay\Core\Services\NoManagedSources;
 use Metribay\Core\Services\WorkspaceContext;
 use Tests\TestCase;
@@ -35,7 +40,7 @@ class ManagedSourcesTest extends TestCase
         $this->project = app(WorkspaceContext::class)->run($this->workspace, fn () => Project::create(['name' => 'Managed', 'slug' => 'managed', 'domain' => 'managed.example.test']));
         $this->views = sys_get_temp_dir().'/metribay-managed-views-'.getmypid();
         @mkdir($this->views);
-        file_put_contents($this->views.'/host-search.blade.php', '<section id="host-search">Host search content</section>');
+        file_put_contents($this->views.'/host-search.blade.php', '<section id="host-search" data-group-key="seo">Host search content @includeWhen($customising ?? false, \'metribay::partials/group-controls\', [\'groupTitle\' => \'SEO\'])</section>');
         View::addLocation($this->views);
         config(['metribay.project_search.view' => 'host-search']);
     }
@@ -145,6 +150,61 @@ class ManagedSourcesTest extends TestCase
 
         $this->fake([new ManagedSource('seo', 'SEO tracking', 'Vendor', 'healthy', group: 'search')]);
         $this->get('/w/managed')->assertOk()->assertDontSee('needs attention')->assertSee('Data source health looks clear')->assertSee('status-healthy', false);
+    }
+
+    public function test_a_source_its_owner_turned_off_leaves_the_index_and_the_project_page(): void
+    {
+        $this->fake([new ManagedSource('seo', 'SEO tracking', 'Vendor', 'disabled', group: 'seo', anchor: 'group-seo', active: false)]);
+        $page = '/w/managed/projects/'.$this->project->id;
+        $this->actingAs($this->owner)->get('/w/managed')->assertOk()->assertDontSee('SEO tracking')->assertDontSee('needs attention');
+        foreach (['', '?view=overview', '?view=search', '?groups=seo'] as $query) {
+            $this->get($page.$query)->assertOk()->assertDontSee('Host search content')->assertDontSee('Add your first data source')->assertSee('1 paused');
+        }
+        $this->get($page)->assertSee('Automatic collection is paused');
+        $this->get($page.'/settings')->assertOk()->assertSee('id="managed-source-seo"', false)->assertSee('Paused');
+
+        // Paused for another reason: it stays in view, without asking for attention.
+        $this->fake([new ManagedSource('seo', 'SEO tracking', 'Vendor', 'disabled', group: 'seo', anchor: 'group-seo')]);
+        $this->get($page)->assertOk()->assertSee('Host search content')->assertDontSee('needs attention');
+        $this->get('/w/managed')->assertOk()->assertSee('SEO tracking')->assertDontSee('needs attention');
+    }
+
+    public function test_editors_move_and_hide_the_host_group_like_the_others(): void
+    {
+        $this->fake([new ManagedSource('seo', 'SEO tracking', 'Vendor', 'failed', group: 'seo', anchor: 'group-seo')]);
+        app(WorkspaceContext::class)->run($this->workspace, function (): void {
+            foreach (['gsc' => 'clicks', 'github' => 'commits'] as $kind => $metric) {
+                $now = CarbonImmutable::now('UTC');
+                $source = Source::create(['project_id' => $this->project->id, 'kind' => $kind, 'label' => $kind, 'config' => [], 'identity_hash' => hash('sha256', $kind), 'reporting_timezone' => 'UTC', 'last_success_at' => $now, 'latest_data_date' => $now->toDateString()]);
+                app(MetricStore::class)->persist($source, new CollectionResult([['metric' => $metric, 'date' => $now->subDay()->toDateString(), 'value' => 5.0, 'is_partial' => false]]), $now);
+            }
+        });
+        $keys = function (string $html): array {
+            preg_match_all('/data-group-key="([a-z_]+)"/', $html, $matches);
+
+            return $matches[1];
+        };
+        $this->actingAs($this->owner);
+        $page = Livewire::test(ProjectCharts::class, ['workspaceId' => $this->workspace->id, 'projectId' => $this->project->id, 'days' => 7]);
+        $this->assertSame(['search', 'seo', 'development'], $keys($page->html()));
+        $page->assertDontSee('Hide SEO')->call('hideGroup', 'seo');
+        $this->assertDatabaseCount('project_layouts', 0);
+
+        $page->call('customise')->assertSee('Hide SEO')->assertDontSee('Hide Search')->call('moveGroup', 'seo', -1);
+        $this->assertSame(['seo', 'search', 'development'], $keys($page->html()));
+
+        // Only the host's group hides as a whole. It stays in Customise and keeps its place.
+        $page->call('hideGroup', 'search')->call('hideGroup', 'seo')->assertSee('Show SEO')->assertSee('Hidden from this project page.')->assertDontSee('Host search content');
+        $this->assertSame(['seo', 'search', 'development'], $keys($page->html()));
+        $page->call('customise', false);
+        $this->assertSame(['search', 'development'], $keys($page->html()));
+        $url = '/w/managed/projects/'.$this->project->id;
+        $this->get($url.'?view=search')->assertOk()->assertDontSee('Host search content')
+            ->assertSee($url.'/settings#managed-source-seo">1 needs attention</a>', false);
+        $this->get($url.'/settings')->assertOk()->assertSee('The whole section. Show it again with Customise on the project page.')->assertDontSee('No hidden charts.');
+
+        $page->call('customise')->call('showGroup', 'seo')->assertSee('Host search content')->call('resetLayout');
+        $this->assertSame(['search', 'seo', 'development'], $keys($page->html()));
     }
 
     public function test_unknown_status_is_refused(): void

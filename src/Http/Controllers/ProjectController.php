@@ -15,6 +15,7 @@ use Metribay\Core\Contracts\ManagedSources;
 use Metribay\Core\Contracts\PageSpeedCredentials;
 use Metribay\Core\Contracts\WorkspaceAccess;
 use Metribay\Core\Metrics\MetricRegistry;
+use Metribay\Core\Metrics\ProjectLayout;
 use Metribay\Core\Metrics\UnusualDays;
 use Metribay\Core\Models\Connection;
 use Metribay\Core\Models\HiddenChart;
@@ -61,8 +62,10 @@ class ProjectController
 
         $hiddenCharts = HiddenChart::query()->with('source')->where('project_id', $project->id)->orderBy('id')->get();
         $layoutHidden = ProjectLayoutItem::query()->where('project_id', $project->id)->where('kind', 'chart')->where('hidden', true)->orderBy('id')->pluck('key')->all();
+        $layoutHiddenGroups = ProjectLayoutItem::query()->where('project_id', $project->id)->where('kind', 'group')->where('hidden', true)->orderBy('id')->pluck('key')
+            ->filter(fn (string $key): bool => isset(ProjectLayout::TITLES[$key]))->values()->all();
 
-        return view('metribay::project-settings', ['project' => $project, 'connections' => Connection::query()->orderBy('name')->get(), 'providers' => ProviderCatalog::all(), 'hiddenCharts' => $hiddenCharts, 'layoutHidden' => $layoutHidden,
+        return view('metribay::project-settings', ['project' => $project, 'connections' => Connection::query()->orderBy('name')->get(), 'providers' => ProviderCatalog::all(), 'hiddenCharts' => $hiddenCharts, 'layoutHidden' => $layoutHidden, 'layoutHiddenGroups' => $layoutHiddenGroups,
             'managedSources' => app(ManagedSources::class)->forProject(app(WorkspaceContext::class)->current(), $project)]
             + $this->workspaceOptions($request));
     }

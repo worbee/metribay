@@ -208,9 +208,10 @@ class Dashboard extends Component
             $models = Project::query()->whereIn('id', array_column($projects, 'id'))->get()->keyBy('id');
             foreach ($projects as &$project) {
                 $model = $models->get($project['id']);
-                $managed = $model ? app(ManagedSources::class)->forProject($workspace, $model) : [];
+                // One its owner turned off leaves the index; Project settings still list it.
+                $managed = $model ? array_values(array_filter(app(ManagedSources::class)->forProject($workspace, $model), fn (ManagedSource $item): bool => $item->active)) : [];
                 $project['managed'] = array_map(fn (ManagedSource $item): array => ['label' => $item->label, 'status' => $item->status], $managed);
-                $project['managed_search'] = array_filter($managed, fn (ManagedSource $item): bool => $item->group === 'search') !== [];
+                $project['managed_search'] = array_filter($managed, fn (ManagedSource $item): bool => $item->fillsHostGroup()) !== [];
                 if ($project['managed'] !== []) {
                     $project['status'] = DashboardData::worstStatus([...array_column($project['sources'], 'status'), ...array_column($project['managed'], 'status')]);
                 }

@@ -43,7 +43,7 @@
         <a class="breadcrumb" href="{{ route('metribay.dashboard', ['workspace'=>$workspace->slug, ...$period->query()]) }}">@include('metribay::partials/icon',['name'=>'arrow-left']) {{ __('All projects') }}</a>
         <div class="project-title">@if($project->domain)<img class="project-favicon" src="{{ route('metribay.projects.favicon', ['workspace'=>$workspace->slug, 'project'=>$project->id, 'v'=>substr(hash('sha256', $project->domain), 0, 12)]) }}" width="22" height="22" alt="" decoding="async">@endif<h1>{{ $project->name }}</h1>@if($domainUrl)<a class="project-domain" href="{{ $domainUrl }}" target="_blank" rel="noopener noreferrer">{{ $project->domain }} @include('metribay::partials/icon',['name'=>'arrow-up-right'])</a>@elseif($project->domain)<span class="project-domain">{{ $project->domain }}</span>@endif</div>
         @if($statusSources)
-        <p class="project-status"><span @class(['status-dot', 'is-bad' => $attention, 'is-warn' => !$attention && ($statuses['delayed'] ?? 0) + ($statuses['pending'] ?? 0), 'dot-neutral' => count($statusSources) === ($statuses['disabled'] ?? 0)]) aria-hidden="true"></span><span>{{ trans_choice('{1} :count data source|[2,*] :count data sources', count($statusSources), ['count' => count($statusSources)]) }} · @forelse($states as $state => $label)@if(!$loop->first) · @endif@if(in_array($state, ['failed', 'delayed'], true))@php($affected = collect($statusSources)->where('status', $state)->values())<a class="text-link" href="{{ $jump($affected[0]['attention_anchor'], $affected[0]['attention_group'] ?? null) }}">{{ $label }}</a>@if($affected->count() > 1) <span class="project-attention-sources">(@foreach($affected as $source)@if(!$loop->first), @endif<a class="text-link" href="{{ $jump($source['attention_anchor'], $source['attention_group'] ?? null) }}">{{ $source['label'] }}</a>@endforeach)</span>@endif @else{{ $label }}@endif @empty{{ __('all healthy') }}@endforelse</span>@if($lastSync)<span aria-hidden="true">·</span><span>{{ __('Last sync :time', ['time' => $lastSync->translatedFormat('j M, H:i').' UTC']) }}</span>@endif @if($attention && ($canEdit ?? false))<a class="text-link" href="{{ $settingsUrl }}">{{ __('Review in settings') }}</a>@endif</p>
+        <p class="project-status"><span @class(['status-dot', 'is-bad' => $attention, 'is-warn' => !$attention && ($statuses['delayed'] ?? 0) + ($statuses['pending'] ?? 0), 'dot-neutral' => count($statusSources) === ($statuses['disabled'] ?? 0)]) aria-hidden="true"></span><span>{{ trans_choice('{1} :count data source|[2,*] :count data sources', count($statusSources), ['count' => count($statusSources)]) }} · @forelse($states as $state => $label)@if(!$loop->first) · @endif@if(in_array($state, ['failed', 'delayed'], true))@php($affected = collect($statusSources)->where('status', $state)->values())<a class="text-link" href="{{ $affected[0]['attention_url'] ?? $jump($affected[0]['attention_anchor'], $affected[0]['attention_group'] ?? null) }}">{{ $label }}</a>@if($affected->count() > 1) <span class="project-attention-sources">(@foreach($affected as $source)@if(!$loop->first), @endif<a class="text-link" href="{{ $source['attention_url'] ?? $jump($source['attention_anchor'], $source['attention_group'] ?? null) }}">{{ $source['label'] }}</a>@endforeach)</span>@endif @else{{ $label }}@endif @empty{{ __('all healthy') }}@endforelse</span>@if($lastSync)<span aria-hidden="true">·</span><span>{{ __('Last sync :time', ['time' => $lastSync->translatedFormat('j M, H:i').' UTC']) }}</span>@endif @if($attention && ($canEdit ?? false))<a class="text-link" href="{{ $settingsUrl }}">{{ __('Review in settings') }}</a>@endif</p>
         @endif
     </div>
     <div class="project-actions">
@@ -77,9 +77,6 @@
 @endif
 @else
 @foreach($offViewSources as $source)@include('metribay::partials/source-notice', ['source' => $source, 'providerName' => $providerNames[$source['kind']] ?? $source['kind']])@endforeach
-@if(($showProjectSearch ?? false) && is_string($projectSearchView ?? null))
-@include($projectSearchView, ['searchOverview' => false])
-@endif
 @if($unlinkedGroups || (($mayCustomise ?? false) && !$customising && $statusSources))
 <div class="group-tools">
 @if($unlinkedGroups)<nav class="group-nav" aria-label="{{ __('Groups') }}">@foreach($unlinkedGroups as $group)<a href="#group-{{ $group['key'] }}">{{ __($group['title']) }}</a>@endforeach</nav>@endif
@@ -99,15 +96,24 @@
 <div class="project-groups">
 @forelse ($rows as $row)
 @if(count($row) > 1)<div class="group-pair">@endif
-@foreach($row as $group)@include('metribay::partials/project-group', ['group' => $group, 'groupFirst' => $loop->parent->first && $loop->first, 'groupLast' => $loop->parent->last && $loop->last])@endforeach
+@foreach($row as $group)
+@php($groupEnds = ['group' => $group, 'groupFirst' => $loop->parent->first && $loop->first, 'groupLast' => $loop->parent->last && $loop->last])
+@if($group['key'] !== \Metribay\Core\Metrics\ProjectLayout::HOST_GROUP)
+@include('metribay::partials/project-group', $groupEnds)
+@elseif($group['hidden'])
+@include('metribay::partials/hidden-group', $groupEnds)
+@else
+@include($projectSearchView, $groupEnds + ['searchOverview' => false])
+@endif
+@endforeach
 @if(count($row) > 1)</div>@endif
 @empty
-@if(($showProjectSearch ?? false) && is_string($projectSearchView ?? null) && $projectView !== 'metrics')
-{{-- The host supplies the Search content above. --}}
-@elseif($sources && $projectView !== 'metrics')
+@if($statusSources && $projectView !== 'metrics')
 <div class="inline-empty"><span>{{ __('This project has no charts in this view.') }}</span></div>
-@elseif($sources)
+@elseif($sources || ($hostHidden ?? false))
 <div class="inline-empty">@include('metribay::partials/icon',['name'=>'eye-off'])<span>{{ __('All charts from this data source are hidden.') }}</span></div>
+@elseif($statusSources && ($statuses['disabled'] ?? 0) === count($statusSources))
+<div class="inline-empty"><span>{{ __('Automatic collection is paused') }}</span> <a class="text-link" href="{{ $settingsUrl }}">{{ __('Review in settings') }}</a></div>
 @elseif(!$statusSources)
 <div class="empty-state">@include('metribay::partials/icon',['name'=>'link'])<h2>{{ __('Add your first data source') }}</h2><p>{{ __('Choose a provider, sign in with a connected account and pick what to track for :project.', ['project' => $project->name]) }}</p>@if(($canEdit ?? false) && !$project->archived)<a class="button button-primary" href="{{ route('metribay.sources.create',['workspace'=>$workspace->slug,'project'=>$project->id]) }}">@include('metribay::partials/icon',['name'=>'plus']) {{ __('Add data source') }}</a>@endif</div>
 @endif

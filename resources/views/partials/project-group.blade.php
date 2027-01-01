@@ -20,10 +20,7 @@
                 @endif
                 <h2 id="{{ $groupId }}-heading">{{ $groupTitle }}</h2>
                 @if($customising ?? false)
-                <span class="move-buttons">
-                    <button type="button" class="icon-button" wire:click="moveGroup('{{ $group['key'] }}', -1)" @disabled($groupFirst ?? false) aria-label="{{ __('Move :name up', ['name' => $groupTitle]) }}">↑</button>
-                    <button type="button" class="icon-button" wire:click="moveGroup('{{ $group['key'] }}', 1)" @disabled($groupLast ?? false) aria-label="{{ __('Move :name down', ['name' => $groupTitle]) }}">↓</button>
-                </span>
+                @include('metribay::partials/group-controls')
                 @endif
             </div>
             @if(($customising ?? false) && ($group['hidden_charts'] ?? []))

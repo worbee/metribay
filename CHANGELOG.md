@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.9.0 — 2027-01-01
+
+- **The host's SEO section is a chart group like the others.** It sits after **Search** (before, always at the top), moves with **Customise**, can be hidden as a whole, and can be part of a custom view. The **Search** preset still shows it. Saved views and links that list `search` no longer include it; add `seo`.
+- **A managed source its owner turned off leaves the project index and the project page.** Project settings and the project page's source count still list it. A page with nothing else says that automatic collection is paused.
+- **Competitors** can be part of a saved view; before, it was dropped when saving.
+- For hosts: `ManagedSource` has a new last argument `active` (default `true`); pass `false` when the owner turned the source off. Report results to the group `seo` (`ProjectLayout::HOST_GROUP`); `search` still works. Give the section of `metribay.project_search.view` the id `group-seo` and include `metribay::partials/group-controls` for its Customise controls ([providers](docs/PROVIDERS.md)).
+- Four new strings in all twelve languages. No migration. Hosts must publish the new assets.
+
 ## 2.8.1 — 2027-01-01
 
 - **Security update for the standalone host and the Docker image.** spomky-labs/cbor-php 3.5.2 fixes a medium-severity denial-of-service flaw: crafted data could make the decoder behind passkeys take seconds and exhaust memory (GHSA-g5f9-xc77-6mhq).

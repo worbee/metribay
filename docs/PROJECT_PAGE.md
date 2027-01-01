@@ -36,7 +36,7 @@ Events are not listed on this page: their markers stay on the charts, and clicki
 
 ## Project views
 
-The header switches views without a server write. **Overview** and **All metrics** are unchanged, and a project still opens on All metrics. Four presets use the same group keys: **Product** (`?view=product`), **Search** (`?view=search`), **Development and Issues** (`?view=development`) and **Revenue** (`?view=revenue`). A preset is offered when that group exists on the project. Opening a preset the project does not have shows the view with an empty note, and the other charts stay one link away.
+The header switches views without a server write. **Overview** and **All metrics** are unchanged, and a project still opens on All metrics. Four presets use the same group keys: **Product** (`?view=product`), **Search** (`?view=search`, with the host's SEO group), **Development and Issues** (`?view=development`) and **Revenue** (`?view=revenue`). A preset is offered when that group exists on the project. Opening a preset the project does not have shows the view with an empty note, and the other charts stay one link away.
 
 **Custom view** lists only the groups on the project. **Show** applies the checked groups (`?groups=audience,search`, known keys, in group order). An unknown or empty `groups` value stays on All metrics. A preset in `view` wins over `groups`. Period links, the date form and the query archive keep the current view. Summary cells and status links still open the chart: on the current page when its group is visible, otherwise on All metrics. A failed or delayed source whose group is outside the view keeps its warning on the page.
 
@@ -62,6 +62,7 @@ The overview (a menu) and the project page (the segmented control) share one per
 | Product | **Active users**, Key events | PostHog |
 | Social | **Followers** | Bluesky, Mastodon |
 | Search | **Clicks**, Impressions, Google AI impressions / clicks, Profile clicks / impressions, Indexed pages; Top queries and Top pages, countries and devices blocks | Search Console, Bing Webmaster |
+| SEO | The host's own view, moved and hidden as a whole | A host's managed source ([providers](PROVIDERS.md)) |
 | Development | **Commits**, PRs merged, Lines changed, Open issues, GitHub stars, Pipeline runs succeeded / failed | GitHub, Azure DevOps |
 | Distribution | **Downloads**, Active installs, Plugin rating, Release downloads | WordPress.org, GitHub releases |
 | Content | **Items published**, New URLs detected, Published URLs | RSS / Atom, Sitemap |
@@ -195,6 +196,7 @@ On **All metrics**, editors press **Customise** (beside the group links) to chan
 
 - Groups move with ↑ / ↓. Charts move with ← / → within their group, switch size (**L** large, **S** small, **N** number) and are hidden with **Hide**. A strip or a line-list chart can only be hidden.
 - A hidden chart is hidden for every data source. In Customise its group lists it under **Hidden:** with **+ Name** to show it again; Project settings lists it under Hidden charts as "Every data source". Showing it also clears any per-source hide of that metric.
+- The host's **SEO** group has no Core charts, so it is hidden as a whole (`hideGroup`, `showGroup`). Hidden, it stays in Customise as a heading with **Show**, leaves every other view, and Project settings lists it under Hidden charts. A status link to it then opens Project settings.
 - Stored in `project_layouts` (one row per project, `kind` group or chart, `key`, `position`, `size`, `hidden`); a row that matches the default is deleted. Concurrent edits: the last write wins.
 - Once charts in a group are ordered, the first stays the lead only if it is still first; a large chart after the first spans the full width.
 - **Reset to suggested** (with confirmation) deletes the project's layout. **Done** leaves Customise.
@@ -202,7 +204,7 @@ On **All metrics**, editors press **Customise** (beside the group links) to chan
 ## Implementation
 
 - Layout rules live in `src/Metrics/ProjectLayout.php` (groups, lead and sizes, grid spans, half-width pairing, polarity, page speed thresholds, value formatting). `src/Livewire/ProjectCharts.php` passes its rows, the project's overview summary and source status counts to `resources/views/components/project-charts.blade.php`, which now also renders the page header.
-- Partials: `project-group` (heading, sources, legend, source notices, grid, group arrows and the Hidden list), `metric` (sizes `l`, `s`, `n`, pills) with `metric-variant` (one source's number, chart and foot), `chart-edit` (Customise controls), `metric-strip` (monitor status), `metric-lines` (the no-data and zero lines), `page-speed`, `source-notice`, `chart-hide` (top queries and breakdowns). `overview-change` takes an optional `polarity`; its classes are `is-good` / `is-bad`.
+- Partials: `project-group` (heading, sources, legend, source notices, grid, group arrows and the Hidden list), `metric` (sizes `l`, `s`, `n`, pills) with `metric-variant` (one source's number, chart and foot), `chart-edit` (Customise controls), `group-controls` (a group's arrows and, for the host's group, Hide or Show), `hidden-group`, `metric-strip` (monitor status), `metric-lines` (the no-data and zero lines), `page-speed`, `source-notice`, `chart-hide` (top queries and breakdowns). `overview-change` takes an optional `polarity`; its classes are `is-good` / `is-bad`.
 - Charts stay on Chart.js (`resources/js/app.js`): sizes `l`/`s`/`n`, dashed segment into partial dates with a hollow end point, a shared crosshair by reporting date, and group legends that toggle a series on every chart of the group.
 - Differences from the mockup: small charts also draw event markers (otherwise events tied to a second source would appear on no chart); number-tile sparklines are not anchored at zero; daily-value tables list the newest date first.
 - Saved views: `Http\Controllers\ProjectViewController`, `resources/js/project-views.js`, `partials/project-view-switch`.
