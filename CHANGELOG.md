@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Security update for the standalone host and the Docker image.** spomky-labs/cbor-php 3.5.2 fixes a medium-severity denial-of-service flaw: crafted data could make the decoder behind passkeys take seconds and exhaust memory (GHSA-g5f9-xc77-6mhq).
+- If you install Core as a Composer package, run `composer update spomky-labs/cbor-php` in your own app.
+- No change to the package's code, assets or strings. No migration.
+
 ## 2.8.0 — 2026-12-31
 
 - Internal link scans now use the host’s credential resolver so managed Google connections work.
